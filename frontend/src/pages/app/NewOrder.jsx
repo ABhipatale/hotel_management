@@ -502,15 +502,15 @@ export default function NewOrder() {
                   </div>
                   <div className="p-2.5">
                     {/* Marathi name first, English underneath (a dish with no Marathi name shows just English); both lines keep their height so every card is the same size */}
-                    <div className="flex items-center gap-1.5">{dot}<span className="truncate text-[15px] font-bold leading-snug">{i.name_mr || i.name}</span></div>
-                    <div className="min-h-4 truncate pl-4 text-xs leading-4 text-muted">{i.name_mr ? i.name : ''}</div>
+                    <div className="flex items-center gap-1.5">{dot}<span className="truncate text-[15px] font-bold leading-snug">{nm(i).main}</span></div>
+                    <div className="min-h-4 truncate pl-4 text-xs leading-4 text-muted">{nm(i).sub || ''}</div>
                     <div className="mt-2 flex min-h-8 flex-wrap items-center justify-between gap-x-1.5 gap-y-1.5"><span className="text-[15px] font-extrabold text-brand">{price}</span><span className="ml-auto">{stepper || addBtn}</span></div>
                   </div>
                 </div>
               ) : (
                 <div key={i.id} role="button" tabIndex={0} onClick={() => tapItem(i)} className={`flex h-[4.5rem] items-center gap-3 overflow-hidden rounded-2xl border bg-white text-left shadow-card transition active:scale-[.98] ${i.image_url && showImg ? 'pl-0 pr-4' : 'px-4'} ${n ? 'border-brand ring-2 ring-brand/20' : 'border-line/70'}`}>
                   {i.image_url && showImg ? <Img src={i.image_url} thumb className="h-full w-[4.5rem] shrink-0 object-cover" /> : dot}
-                  <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5">{i.code != null && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-md bg-brand px-1 text-[10px] font-extrabold leading-none text-white">{i.code}</span>}{i.image_url && showImg && dot}<span className="truncate text-[15px] font-semibold">{nm(i).main}</span></div>{i.name_mr && <div className="-mt-0.5 truncate text-xs text-muted">{i.name_mr}</div>}<div className="text-sm font-semibold text-brand">{price}</div></div>
+                  <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5">{i.code != null && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-md bg-brand px-1 text-[10px] font-extrabold leading-none text-white">{i.code}</span>}{i.image_url && showImg && dot}<span className="truncate text-[15px] font-semibold">{nm(i).main}</span></div>{nm(i).sub && <div className="-mt-0.5 truncate text-xs text-muted">{nm(i).sub}</div>}<div className="text-sm font-semibold text-brand">{price}</div></div>
                   {stepper || <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Plus className="h-5 w-5" /></span>}
                 </div>
               )
