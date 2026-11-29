@@ -204,4 +204,37 @@ class KotUnprintedAlertTest extends TestCase
         $this->postJson("/api/kots/{$kot['id']}/printed", [], $m2)->assertNotFound();
         $this->assertSame(1, Kot::withoutGlobalScopes()->whereNull('printed_at')->count());
     }
+
+    public function test_a_captain_on_two_counters_is_alerted_about_the_counter_they_work_on(): void
+    {
+        $admin = $this->login('admin@hms.test', 'Admin@12345');
+        $id = $this->companyId();
+        $this->putJson("/api/admin/companies/$id", ['multi_counter' => true, 'kot_enabled' => true, 'kot_print' => true, 'kot_unprinted_alert' => true], $admin)->assertOk();
+        $this->postJson("/api/admin/companies/$id/counters", ['name' => 'Counter 2'], $admin)->assertCreated();
+        $owner = $this->login('atithi@demo.test');
+        [$c1, $c2] = collect($this->getJson('/api/auth/me', $owner)->json('counters'))->pluck('id')->all();
+        $w1 = $this->staff($owner, 'w1@x.test', 'waiter', ['branch_id' => $c1, 'branch_ids' => [$c1]]);
+        $w2 = $this->staff($owner, 'w2@x.test', 'waiter', ['branch_id' => $c2, 'branch_ids' => [$c2]]);
+        $captain = $this->staff($owner, 'cap@x.test', 'captain', ['branch_id' => $c1, 'branch_ids' => [$c1, $c2]]);
+        $only1 = $this->staff($owner, 'cap1@x.test', 'captain', ['branch_id' => $c1, 'branch_ids' => [$c1]]);
+
+        $this->postJson('/api/tables', ['number' => '1', 'capacity' => 4], $owner + ['X-Counter-Id' => $c2])->assertCreated();
+        $t1 = $this->getJson('/api/tables', $w1)->json('0.id');
+        $t2 = $this->getJson('/api/tables', $w2)->json('0.id');
+        $dish = $this->getJson('/api/menu/items', $w1)->json('0.id');
+        $o1 = $this->postJson('/api/orders', ['table_id' => $t1, 'items' => [['food_item_id' => $dish, 'quantity' => 1]]], $w1)->assertCreated()->json('id');
+        $o2 = $this->postJson('/api/orders', ['table_id' => $t2, 'items' => [['food_item_id' => $dish, 'quantity' => 2]]], $w2)->assertCreated()->json('id');
+
+        $this->assertSame([$o1], $this->unprinted($captain)->pluck('order_id')->all()); // the main counter
+        $this->assertSame([$o1], $this->unprinted($captain + ['X-Counter-Id' => $c1])->pluck('order_id')->all());
+        $this->assertSame([$o2], $this->unprinted($captain + ['X-Counter-Id' => $c2])->pluck('order_id')->all()); // after switching
+        $this->assertSame([$o1], $this->unprinted($only1 + ['X-Counter-Id' => $c2])->pluck('order_id')->all()); // not theirs: the header is ignored
+
+        // printing follows the same rule
+        $k2 = $this->unprinted($captain + ['X-Counter-Id' => $c2])->first()['id'];
+        $this->postJson("/api/kots/$k2/printed", [], $only1 + ['X-Counter-Id' => $c2])->assertNotFound();
+        $this->postJson("/api/kots/$k2/printed", [], $captain + ['X-Counter-Id' => $c2])->assertOk();
+        $this->assertCount(0, $this->unprinted($captain + ['X-Counter-Id' => $c2]));
+        $this->assertSame([$o1], $this->unprinted($captain)->pluck('order_id')->all());
+    }
 }

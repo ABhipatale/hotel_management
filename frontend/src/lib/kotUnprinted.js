@@ -44,7 +44,8 @@ export async function printUnprintedKot(id, company, lang) {
 /**
  * Live list of slips nobody printed (polled while the app is open, slower in the background). `alerts` = the ones to show:
  * older than the grace period and not closed on this device. Rings once for each slip that becomes an alert after the app was
- * opened (slips already waiting when the app opens are shown without a sound), unless `quiet(kot)` says it was just announced.
+ * opened (slips already waiting when the app opens are shown without a sound), unless `quiet(kot)` says
+ * a "new order" ring already covered it.
  */
 export function useUnprintedKots(enabled, scope = '', quiet = null) {
   const [got, setGot] = useState({ scope: null, list: [] }) // the answer, with the counter it was for
@@ -54,15 +55,16 @@ export function useUnprintedKots(enabled, scope = '', quiet = null) {
   useEffect(() => { quietRef.current = quiet }, [quiet])
   const timer = useRef(null)
   const tickRef = useRef(null)
-  const busy = useRef(false) // one request at a time, even when refresh() is called while a poll is under way
 
   useEffect(() => {
     if (!enabled) return undefined
     rung.current = null // another counter: start again without ringing for what is already waiting there
-    const run = { stop: false } // set when this effect is cleaned up (counter switched, signed out, page closed)
+    // stop: this effect was cleaned up (counter switched, signed out, page closed). busy: one request at a time, also when
+    // refresh() is called during a poll. Kept per run, so an old counter's late answer can't start a second polling loop.
+    const run = { stop: false, busy: false }
     const tick = async () => {
-      if (busy.current) return
-      busy.current = true
+      if (run.stop || run.busy) return
+      run.busy = true
       clearTimeout(timer.current)
       try {
         const { data } = await api.get('/kots/unprinted')
@@ -77,12 +79,12 @@ export function useUnprintedKots(enabled, scope = '', quiet = null) {
         }
         setGot({ scope, list })
       } catch { /* offline or signed out: try again next time */ }
-      busy.current = false
+      run.busy = false
       if (!run.stop) timer.current = setTimeout(tick, document.hidden ? 30000 : 5000)
     }
     tickRef.current = tick
     tick()
-    return () => { run.stop = true; busy.current = false; tickRef.current = null; clearTimeout(timer.current) }
+    return () => { run.stop = true; tickRef.current = null; clearTimeout(timer.current) }
   }, [enabled, scope])
 
   const close = useCallback((id) => setClosed((s) => new Set(s).add(id)), [])

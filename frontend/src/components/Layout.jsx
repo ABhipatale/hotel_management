@@ -91,8 +91,9 @@ export default function Layout() {
   useKotReadyAlerts(!isSuperAdmin && !!company?.kot_enabled && company?.kot_screen !== false && (can('orders.create') || can('billing.manage')), (k) => toastKot.success(t('KOT #{n} is ready{where}', { n: k.number, where: k.table ? ` — ${tableText(t, k.table)}` : '' })), selected)
 
   // "KOT not printed" (platform admin switch, off by default): owner / counter manager / captains see a kitchen slip that a waiter's
-  // phone did not print, and print it from here. No second ring for an order that just rang as a new order.
-  const unprinted = useUnprintedKots(!isSuperAdmin && canPrintForOthers(company, user), selected, (k) => alerts.wasAnnounced(k.order_id))
+  // phone did not print, and print it from here. No second ring for a slip that was part of an order that just rang as a new order
+  // (dishes added to it later do ring).
+  const unprinted = useUnprintedKots(!isSuperAdmin && canPrintForOthers(company, user), selected, (k) => alerts.ringCovered(k.order_id, k.age))
   const [printingKot, setPrintingKot] = useState(null)
   const printKotAlert = async (k) => {
     if (printingKot) return
