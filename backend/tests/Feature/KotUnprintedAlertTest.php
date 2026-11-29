@@ -237,4 +237,20 @@ class KotUnprintedAlertTest extends TestCase
         $this->assertCount(0, $this->unprinted($captain + ['X-Counter-Id' => $c2]));
         $this->assertSame([$o1], $this->unprinted($captain)->pluck('order_id')->all());
     }
+
+    public function test_the_newest_tickets_are_listed_when_many_wait(): void
+    {
+        $this->admin(['kot_enabled' => true, 'kot_print' => true, 'kot_unprinted_alert' => true]);
+        $owner = $this->login('atithi@demo.test');
+        $waiter = $this->staff($owner, 'w@x.test', 'waiter');
+        $table = $this->getJson('/api/tables', $owner)->json('0.id');
+        $dish = $this->getJson('/api/menu/items', $waiter)->json('0.id');
+        $o = $this->postJson('/api/orders', ['table_id' => $table, 'items' => [['food_item_id' => $dish, 'quantity' => 1]]], $waiter)->assertCreated()->json();
+        for ($i = 0; $i < 22; $i++) {
+            $this->postJson("/api/orders/{$o['id']}/items", ['items' => [['food_item_id' => $dish, 'quantity' => 1]]], $waiter)->assertOk();
+        }
+
+        // 23 wait, 20 are sent: the newest ones (a new slip must always be announced), in the order they were made
+        $this->assertSame(range(4, 23), $this->unprinted($owner)->pluck('number')->all());
+    }
 }

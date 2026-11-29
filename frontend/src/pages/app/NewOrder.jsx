@@ -519,7 +519,7 @@ export default function NewOrder() {
           )}
           {!list.length && <p className="py-10 text-center text-sm text-muted">{t('No dishes found')}</p>}
         </div>
-        <div className="hidden lg:block"><div className="sticky top-[4.25rem] h-[calc(100vh-5rem)] rounded-2xl border border-line bg-white p-4 shadow-card">{Cart}</div></div>
+        <div className="hidden lg:block"><div className="sticky top-[calc(4.25rem+var(--kotbar,0px))] h-[calc(100vh-5rem-var(--kotbar,0px))] rounded-2xl border border-line bg-white p-4 shadow-card">{Cart}</div></div>
       </div>
 
       {count > 0 && (

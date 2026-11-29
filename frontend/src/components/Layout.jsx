@@ -16,6 +16,7 @@ import { useOrderAlerts } from '../lib/orderAlerts'
 import { useKotReadyAlerts } from '../lib/kotAlerts'
 import { canPrintForOthers, printUnprintedKot, useUnprintedKots } from '../lib/kotUnprinted'
 import OrderAlertBanner from './OrderAlertBanner'
+import KotUnprintedBar from './KotUnprintedBar'
 import OfflineBar from './OfflineBar'
 import LangSwitch from './LangSwitch'
 import { usePwaInstall } from '../lib/pwa'
@@ -175,9 +176,8 @@ export default function Layout() {
   )
 
   return (
-    <div className="flex min-h-full">
-      <OrderAlertBanner banners={alerts.banners} onDismiss={alerts.dismiss} onOpen={(o) => { alerts.dismiss(o.id); alerts.clearUnseen(); nav('/app/orders') }}
-        kots={unprinted.alerts} onPrintKot={printKotAlert} onCloseKot={unprinted.close} printingKot={printingKot} onOpenOrders={() => nav('/app/orders')} />
+    <div className="flex min-h-full" style={unprinted.alerts.length ? { '--kotbar': '3rem' } : undefined}>
+      <OrderAlertBanner banners={alerts.banners} onDismiss={alerts.dismiss} onOpen={(o) => { alerts.dismiss(o.id); alerts.clearUnseen(); nav('/app/orders') }} />
       {/* Desktop sidebar — Deep Teal */}
       <aside className={`sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-brand p-4 text-white ${side ? 'lg:flex' : ''}`}>
         <div className="flex items-center gap-3 rounded-2xl bg-white/10 p-3 ring-1 ring-white/10">
@@ -228,6 +228,7 @@ export default function Layout() {
             {showBell && BellBtn}
             <button onClick={() => setMore(true)} aria-label={t('Account menu')} className={side && !compactBar ? 'lg:hidden' : ''}><Avatar name={user?.name} className="!bg-ivory !text-brand !ring-0" /></button>
           </div>
+          <KotUnprintedBar kots={unprinted.alerts} onPrint={printKotAlert} onClose={unprinted.close} printing={printingKot} />
         </header>
 
         {!isSuperAdmin && <OfflineBar />}

@@ -5,7 +5,7 @@ import { printKot } from './kotSlip'
 
 /**
  * "KOT not printed" (company switch kot_unprinted_alert, set by the platform admin): when a waiter's phone does not print the
- * kitchen slip, the owner, counter manager and captains see it (banner + ring + a red mark on the order card) and print it from
+ * kitchen slip, the owner, counter manager and captains see it (bar under the header + ring + a red mark on the order card) and print it from
  * their own device. Waiters and chefs are never alerted.
  */
 
@@ -22,7 +22,7 @@ export const canPrintForOthers = (company, user) => unprintedAlertOn(company) &&
 /** Seconds a slip may stay unprinted before anyone is alerted: the sender's own printer (auto / "Yes, print") gets the first chance. */
 export const GRACE_SECONDS = 15
 
-/** Sent on this device after a slip was printed (or found already printed), so the banner and the order cards update at once. */
+/** Sent on this device after a slip was printed (or found already printed), so the bar and the order cards update at once. */
 export const KOT_PRINTED_EVENT = 'hms:kotprinted'
 const announce = () => { try { window.dispatchEvent(new Event(KOT_PRINTED_EVENT)) } catch { /* ignore */ } }
 

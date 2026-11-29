@@ -48,7 +48,7 @@ export default function Orders() {
   const [printing, setPrinting] = useState(null)
   const reloadRef = useRef(reload)
   useEffect(() => { reloadRef.current = reload })
-  useEffect(() => { // a slip printed from the banner (or here) shows as printed at once, not at the next refresh
+  useEffect(() => { // a slip printed from the bar (or here) shows as printed at once, not at the next refresh
     if (!kotMarks) return undefined
     const on = () => reloadRef.current()
     window.addEventListener(KOT_PRINTED_EVENT, on)

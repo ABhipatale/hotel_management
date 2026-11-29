@@ -113,7 +113,7 @@ class KotController extends Controller
                 ->where('kot_date', BizTime::today())
                 ->where('created_at', '>=', $now->copy()->subHours(3))
                 ->where(fn ($w) => $w->whereNull('sent_by')->orWhere('sent_by', '!=', $me)))
-            ->orderBy('id')->limit(20)->get()
+            ->orderByDesc('id')->limit(20)->get()->sortBy('id') // the newest 20 (a new slip is always announced), oldest first
             ->each(fn (Kot $k) => $k->setAttribute('age', max(0, $now->getTimestamp() - $k->created_at->getTimestamp())));
 
         return ['kots' => KotService::withMarathiNames($kots)->values()];
