@@ -46,6 +46,7 @@ class ReportController extends Controller
             'best_sellers' => $this->items($branch, $month, now())->take(5)->values(),
             'waiter_performance' => $this->waiters($branch, $month, now())->take(5)->values(),
             'payment_analytics' => $this->payments($branch, $month, now()),
+            'payment_analytics_today' => $this->payments($branch, $today, now()),
             'inventory_alerts' => InventoryItem::whereColumn('quantity', '<=', 'min_quantity')->when($branch, fn ($q) => $q->where('branch_id', $branch))->get(['id', 'name', 'quantity', 'min_quantity', 'unit']),
             'sales_last_7_days' => $this->salesSeries($branch, BizTime::dayStart(BizTime::now()->subDays(6)), now(), 'day'),
         ];

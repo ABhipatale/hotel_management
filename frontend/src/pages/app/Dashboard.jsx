@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import SetupChecklist from '../../components/SetupChecklist'
 import {
@@ -48,6 +49,7 @@ export default function Dashboard() {
   const { t, lang } = useI18n()
   const { data: d, loading, error } = useApi('/dashboard', { poll: 30000 })
   const { data: recent } = useApi('/orders', { params: { date: today() }, poll: 30000, skip: !can('orders.view') })
+  const [payRange, setPayRange] = useState('month')
   if (loading) return <Spinner />
   if (error) return <ErrorNote>{error}</ErrorNote>
 
@@ -55,7 +57,7 @@ export default function Dashboard() {
   const quick = QUICK.filter((q) => can(q.perm))
   const dateText = new Date().toLocaleDateString(LOCALE[lang] || 'en-IN', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' })
   // The API returns DECIMAL sums as strings; the chart needs real numbers.
-  const payments = d.payment_analytics.map((p) => ({ ...p, total: Number(p.total) }))
+  const payments = (payRange === 'today' ? d.payment_analytics_today || [] : d.payment_analytics).map((p) => ({ ...p, total: Number(p.total) }))
   const occupied = Math.max(0, d.active_tables)
 
   return (
@@ -133,7 +135,16 @@ export default function Dashboard() {
         </Card>
 
         <Card>
-          <SectionTitle title={t('Payments · this month')} />
+          <SectionTitle
+            title={t(payRange === 'today' ? 'Payments · today' : 'Payments · this month')}
+            action={
+              <div className="inline-flex overflow-hidden rounded-lg border border-line text-xs font-semibold">
+                {[['today', 'Today'], ['month', 'This month']].map(([k, label]) => (
+                  <button key={k} type="button" aria-pressed={payRange === k} onClick={() => setPayRange(k)} className={`px-2.5 py-1 ${payRange === k ? 'bg-brand text-white' : 'text-muted'}`}>{t(label)}</button>
+                ))}
+              </div>
+            }
+          />
           {payments.length ? (
             <>
               <div className="h-40">
