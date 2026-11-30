@@ -91,7 +91,7 @@ class KotController extends Controller
     }
 
     /**
-     * "KOT not printed" (company switch `kot_unprinted_alert`, see KotService::unprintedAlert): kitchen slips of the last few hours
+     * "KOT not printed" (company switch `kot_unprinted_alert`, see KotService::unprintedAlert), for the owner and counter manager: kitchen slips of the last few hours
      * that nobody printed and the kitchen has not started, sent by someone else (whoever chose not to print is not reminded of their
      * own). Full tickets, so this device can print them as they are. `age` = seconds since the ticket was made: the app waits a
      * little before alerting, so the sender's own printer gets the first chance. An empty list while the switch is off.
@@ -100,7 +100,8 @@ class KotController extends Controller
      */
     public function unprinted(Request $r)
     {
-        if (! KotService::unprintedAlert()) {
+        // only the owner and the counter manager are told (waiters and captains never see these alerts)
+        if (! KotService::unprintedAlert() || in_array($r->user()->role, ['waiter', 'captain'], true)) {
             return ['kots' => []];
         }
         $r->validate(['id' => 'nullable|integer|min:1']);

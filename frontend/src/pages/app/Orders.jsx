@@ -42,7 +42,7 @@ export default function Orders() {
     // cancelling an order the kitchen already started may need the owner's approval PIN (asked here when the server wants it)
     try { await approve((pin) => api.patch(`/orders/${o.id}/status`, { status }, pin ? { headers: { 'X-Approval-Pin': pin } } : undefined)); reload() } catch (e) { if (!e.cancelled) toast.error(e) }
   }
-  // "KOT not printed" (company switch): a red mark on each slip nobody printed; owner / counter manager / captains print it here
+  // "KOT not printed" (company switch): a red mark on each slip nobody printed; owner / counter manager print it here
   const kotMarks = unprintedAlertOn(company)
   const canPrintKot = canPrintForOthers(company, user)
   const [printing, setPrinting] = useState(null)

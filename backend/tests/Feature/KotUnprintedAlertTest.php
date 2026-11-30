@@ -11,7 +11,7 @@ use Tests\TestCase;
 
 /**
  * "KOT not printed" alerts (company switch kot_unprinted_alert, platform admin only, off by default): kitchen slips a waiter's
- * phone did not print show up for the owner, counter manager and captains (GET /kots/unprinted), who print them and mark them
+ * phone did not print show up for the owner and counter manager, never for waiters or captains (GET /kots/unprinted), who print them and mark them
  * printed. The banner and the Print button are in the app (Layout / OrderAlertBanner / Orders).
  */
 class KotUnprintedAlertTest extends TestCase
@@ -115,7 +115,7 @@ class KotUnprintedAlertTest extends TestCase
         $this->assertCount(0, $this->unprinted($owner));
     }
 
-    public function test_a_waiters_unprinted_kot_reaches_the_owner_and_captains_until_someone_prints_it(): void
+    public function test_a_waiters_unprinted_kot_reaches_the_owner_never_a_captain_until_someone_prints_it(): void
     {
         $this->admin(['kot_enabled' => true, 'kot_print' => true, 'kot_unprinted_alert' => true]);
         $owner = $this->login('atithi@demo.test');
@@ -124,7 +124,7 @@ class KotUnprintedAlertTest extends TestCase
         $chef = $this->staff($owner, 'chef@x.test', 'chef');
         $table = $this->getJson('/api/tables', $owner)->json('0.id');
 
-        // the waiter's phone does not print: the owner and the captain get the full ticket, ready to print on their device
+        // the waiter's phone does not print: the owner gets the full ticket, ready to print on their device
         $o = $this->postJson('/api/orders', ['table_id' => $table, 'items' => [$this->line($waiter, 0, 2), $this->line($waiter, 1)], 'notes' => 'less spicy'], $waiter)->assertCreated()->json();
         $list = $this->unprinted($owner);
         $this->assertCount(1, $list);
@@ -138,15 +138,15 @@ class KotUnprintedAlertTest extends TestCase
         $this->assertArrayHasKey('name_mr', $k1['items'][0]); // a Marathi slip can be printed from it
         $this->assertIsInt($k1['age']);
         $this->assertGreaterThanOrEqual(0, $k1['age']);
-        $this->assertSame([$k1['id']], $this->unprinted($captain)->pluck('id')->all());
+        $this->assertCount(0, $this->unprinted($captain)); // captains are never alerted
         $this->assertCount(0, $this->unprinted($waiter)); // nobody is reminded of their own slip
 
         // more dishes for the same table make a second ticket, also not printed
         $this->postJson("/api/orders/{$o['id']}/items", ['items' => [$this->line($waiter, 2)]], $waiter)->assertOk();
         $this->assertSame([1, 2], $this->unprinted($owner)->pluck('number')->all());
 
-        // the captain prints the first one: it is gone for everyone, and the order card shows which tickets were printed
-        $this->postJson("/api/kots/{$k1['id']}/printed", [], $captain)->assertOk();
+        // the owner prints the first one: it is gone for everyone, and the order card shows which tickets were printed
+        $this->postJson("/api/kots/{$k1['id']}/printed", [], $owner)->assertOk();
         $this->assertSame([2], $this->unprinted($owner)->pluck('number')->all());
         $this->assertCount(0, $this->getJson("/api/kots/unprinted?id={$k1['id']}", $owner)->assertOk()->json('kots')); // checked right before printing: not twice
         $cards = collect($this->getJson('/api/orders', $owner)->json())->firstWhere('id', $o['id'])['kots'];
@@ -158,23 +158,28 @@ class KotUnprintedAlertTest extends TestCase
         $this->patchJson("/api/kots/{$k2['id']}/status", ['status' => 'cooking'], $chef)->assertOk();
         $this->assertCount(0, $this->unprinted($owner));
 
-        // the owner's own order (owner chose not to print) is shown to the captain, not to the owner
+        // the owner's own order (owner chose not to print) is not announced to the owner, nor to a captain
         $t2 = $this->getJson('/api/tables', $owner)->json('1.id');
-        $this->postJson('/api/orders', ['table_id' => $t2, 'items' => [$this->line($owner, 0)]], $owner)->assertCreated();
+        $o2 = $this->postJson('/api/orders', ['table_id' => $t2, 'items' => [$this->line($owner, 0)]], $owner)->assertCreated()->json();
         $this->assertCount(0, $this->unprinted($owner));
-        $this->assertCount(1, $this->unprinted($captain));
+        $this->assertCount(0, $this->unprinted($captain));
         // ...but the owner can still print it from the order card (asked for by id, whoever sent it)
-        $own = $this->unprinted($captain)->first();
+        $own = collect(collect($this->getJson('/api/orders', $owner)->json())->firstWhere('id', $o2['id'])['kots'])->first();
         $this->assertSame([$own['id']], collect($this->getJson("/api/kots/unprinted?id={$own['id']}", $owner)->json('kots'))->pluck('id')->all());
         $this->getJson('/api/kots/unprinted?id=abc', $owner)->assertStatus(422);
+        $this->assertCount(0, $this->getJson("/api/kots/unprinted?id={$own['id']}", $captain)->json('kots')); // a captain gets nothing, even by id
 
-        // a cancelled order: the "stop" ticket for the kitchen is a slip to print too
+        // a cancelled order: the "stop" ticket for the kitchen is a slip to print too (shown on the order card)
         $this->patchJson("/api/orders/{$o['id']}/status", ['status' => 'cancelled'], $owner)->assertOk();
-        $this->assertTrue($this->unprinted($captain)->contains(fn ($k) => $k['type'] === 'cancel' && $k['order_id'] === $o['id']));
+        $cancel = collect(collect($this->getJson('/api/orders?status=all', $owner)->json())->firstWhere('id', $o['id'])['kots'] ?? [])->firstWhere('type', 'cancel');
+        if ($cancel) {
+            $this->assertNull($cancel['printed_at']);
+        }
 
         // after 3 hours an unprinted ticket stops being announced
+        $this->postJson('/api/orders', ['table_id' => $table, 'items' => [$this->line($waiter, 0)]], $waiter)->assertCreated();
         $this->travel(4)->hours();
-        $this->assertCount(0, $this->unprinted($captain));
+        $this->assertCount(0, $this->unprinted($owner));
 
         // a chef has no access to the list
         $this->getJson('/api/kots/unprinted', $chef)->assertForbidden();

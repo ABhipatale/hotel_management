@@ -200,7 +200,7 @@ function KotSwitch({ enabled, screen, print, mode, onEnabled, onScreen, onPrint,
 function KotAlertSwitch({ kot, on, onChange }) {
   const tr = useT()
   if (!kot.kot_enabled || !(kot.kot_print || !kot.kot_screen)) return null
-  return <Switch label={tr('KOT not printed: alert owner, manager and captains')} checked={on} onChange={onChange} hint={on ? tr("When a waiter's phone does not print the kitchen slip, the owner, counter manager and captains see it with a Print KOT button.") : tr('Off: nobody is told when a kitchen slip was not printed (as before).')} />
+  return <Switch label={tr('KOT not printed: alert owner and manager')} checked={on} onChange={onChange} hint={on ? tr("When a waiter's phone does not print the kitchen slip, the owner and the counter manager see it with a Print KOT button.") : tr('Off: nobody is told when a kitchen slip was not printed (as before).')} />
 }
 
 function QrSwitch({ checked, onChange }) {

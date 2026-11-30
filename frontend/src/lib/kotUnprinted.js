@@ -5,12 +5,12 @@ import { printKot } from './kotSlip'
 
 /**
  * "KOT not printed" (company switch kot_unprinted_alert, set by the platform admin): when a waiter's phone does not print the
- * kitchen slip, the owner, counter manager and captains see it (banner + ring + a red mark on the order card) and print it from
- * their own device. Waiters and chefs are never alerted.
+ * kitchen slip, the owner and the counter manager see it (banner + ring + a red mark on the order card) and print it from
+ * their own device. Waiters, captains and chefs are never alerted.
  */
 
 /** Logins that are told about unprinted slips and get the Print KOT button. */
-export const KOT_PRINT_ROLES = ['owner', 'counter', 'captain']
+export const KOT_PRINT_ROLES = ['owner', 'counter']
 
 /** The switch is on AND printed slips are part of KOT for this company (print on, or no kitchen screen). */
 export const unprintedAlertOn = (company) =>
@@ -21,6 +21,10 @@ export const canPrintForOthers = (company, user) => unprintedAlertOn(company) &&
 
 /** Seconds a slip may stay unprinted before anyone is alerted: the sender's own printer (auto / "Yes, print") gets the first chance. */
 export const GRACE_SECONDS = 15
+
+const CLOSED_KEY = 'hms.kotUnprinted.closed'
+const readClosed = () => { try { return new Set(JSON.parse(localStorage.getItem(CLOSED_KEY) || '[]')) } catch { return new Set() } }
+const saveClosed = (set) => { try { localStorage.setItem(CLOSED_KEY, JSON.stringify([...set].slice(-500))) } catch { /* private mode: closed until reload */ } }
 
 /** Sent on this device after a slip was printed (or found already printed), so the banner and the order cards update at once. */
 export const KOT_PRINTED_EVENT = 'hms:kotprinted'
@@ -48,7 +52,8 @@ export async function printUnprintedKot(id, company, lang) {
  */
 export function useUnprintedKots(enabled, scope = '', quiet = null) {
   const [got, setGot] = useState({ scope: null, list: [] }) // the answer, with the counter it was for
-  const [closed, setClosed] = useState(() => new Set())
+  // A slip closed with × (or printed) stays closed on this device, also after a reload: it is never shown again
+  const [closed, setClosed] = useState(() => readClosed())
   const rung = useRef(null) // ids already announced (null until the first answer)
   const quietRef = useRef(quiet)
   useEffect(() => { quietRef.current = quiet }, [quiet])
@@ -85,7 +90,7 @@ export function useUnprintedKots(enabled, scope = '', quiet = null) {
     return () => { run.stop = true; busy.current = false; tickRef.current = null; clearTimeout(timer.current) }
   }, [enabled, scope])
 
-  const close = useCallback((id) => setClosed((s) => new Set(s).add(id)), [])
+  const close = useCallback((id) => setClosed((s) => { const n = new Set(s).add(id); saveClosed(n); return n }), [])
   /** Ask again now (after printing), instead of waiting for the next poll. */
   const refresh = useCallback(() => { tickRef.current?.() }, [])
   useEffect(() => {
