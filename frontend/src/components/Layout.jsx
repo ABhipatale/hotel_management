@@ -15,6 +15,7 @@ import { tableText, dateKey, today } from '../lib/format'
 import { useOrderAlerts } from '../lib/orderAlerts'
 import { useKotReadyAlerts } from '../lib/kotAlerts'
 import { canPrintForOthers, printUnprintedKot, useUnprintedKots } from '../lib/kotUnprinted'
+import { hasUnsent } from '../lib/unsaved'
 import OrderAlertBanner from './OrderAlertBanner'
 import KotUnprintedBar from './KotUnprintedBar'
 import OfflineBar from './OfflineBar'
@@ -115,6 +116,12 @@ export default function Layout() {
   // Install as an app (PWA): native prompt where the browser supports it, short instructions elsewhere (iPhone Safari…)
   const pwa = usePwaInstall()
   const ask = useConfirm()
+  // Tapping the "KOT not printed" alert opens that order on the Orders page (a paid one is under "All today"). On the New order
+  // screen it asks first when dishes were picked but not sent, because leaving the page drops them.
+  const openKotAlert = async (k) => {
+    if (hasUnsent() && !(await ask({ title: 'Leave this order?', message: 'The dishes you picked are not sent yet and will be lost.', confirmText: 'Leave', cancelText: 'Stay here', tone: 'warning' }))) return
+    nav('/app/orders', { state: { focusOrder: k.order_id, tab: ['paid', 'cancelled'].includes(k.order?.status) ? 'all' : 'open' } })
+  }
   const toast = useToast()
   const doInstall = async () => {
     const r = await pwa.install()
@@ -228,7 +235,7 @@ export default function Layout() {
             {showBell && BellBtn}
             <button onClick={() => setMore(true)} aria-label={t('Account menu')} className={side && !compactBar ? 'lg:hidden' : ''}><Avatar name={user?.name} className="!bg-ivory !text-brand !ring-0" /></button>
           </div>
-          <KotUnprintedBar kots={unprinted.alerts} onPrint={printKotAlert} onClose={unprinted.close} printing={printingKot} />
+          <KotUnprintedBar kots={unprinted.alerts} onOpen={can('orders.view') ? openKotAlert : null} onPrint={printKotAlert} onClose={unprinted.close} printing={printingKot} />
         </header>
 
         {!isSuperAdmin && <OfflineBar />}

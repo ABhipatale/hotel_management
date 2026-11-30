@@ -29,7 +29,7 @@ class KotController extends Controller
 
     private function base(Request $r)
     {
-        return $this->scoped($r)->with('items', 'order:id,order_no,table_id,type,notes,waiter_id', 'order.table:id,number,section', 'sender:id,name,role');
+        return $this->scoped($r)->with('items', 'order:id,order_no,table_id,type,status,notes,waiter_id', 'order.table:id,number,section', 'sender:id,name,role');
     }
 
     /** Kitchen board: every ticket still in progress plus what was finished in the last hour. `done=1` lists today's finished ones. */
@@ -123,7 +123,9 @@ class KotController extends Controller
     public function printed(Request $r, int $id)
     {
         $this->guard(false);
-        $this->scoped($r)->findOrFail($id)->update(['printed_at' => now()]);
+        $kot = $this->scoped($r)->findOrFail($id);
+        $kot->update(['printed_at' => now()]);
+        app(KotService::class)->closePrinted($kot);
 
         return ['ok' => true];
     }

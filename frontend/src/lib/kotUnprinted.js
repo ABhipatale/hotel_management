@@ -19,6 +19,12 @@ export const unprintedAlertOn = (company) =>
 /** This login, on this company, gets the alerts and the Print KOT buttons. */
 export const canPrintForOthers = (company, user) => unprintedAlertOn(company) && KOT_PRINT_ROLES.includes(user?.role)
 
+/**
+ * Waiters don't print kitchen slips on such a company, so after an order they are never asked to ("Print the kitchen slip now?"):
+ * the owner, counter manager and captains are told and print it. A device set to print automatically still does, without asking.
+ */
+export const neverAskToPrint = (company, user) => unprintedAlertOn(company) && user?.role === 'waiter'
+
 /** Seconds a slip may stay unprinted before anyone is alerted: the sender's own printer (auto / "Yes, print") gets the first chance. */
 export const GRACE_SECONDS = 15
 
