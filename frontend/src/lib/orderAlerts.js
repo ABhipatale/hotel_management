@@ -74,7 +74,10 @@ export function useOrderAlerts(enabled, scope = '') {
 
   const dismiss = useCallback((id) => setBanners((b) => b.filter((x) => x.id !== id)), [])
   const clearUnseen = useCallback(() => setUnseen(0), [])
-  /** true when this order rang here within the last `ms` milliseconds */
-  const wasAnnounced = useCallback((id, ms = 60000) => Date.now() - (announced.current.get(id) || 0) < ms, [])
-  return { banners, unseen, dismiss, clearUnseen, wasAnnounced }
+  /**
+   * true when this order's "new order" ring here came after something `age` seconds old, i.e. that ring already covered it.
+   * Dishes added later are newer than the ring, so they are not covered. (2 s of slack: `age` is whole seconds plus the network.)
+   */
+  const ringCovered = useCallback((id, age) => (announced.current.get(id) || 0) >= Date.now() - age * 1000 - 2000, [])
+  return { banners, unseen, dismiss, clearUnseen, ringCovered }
 }

@@ -15,7 +15,9 @@ import { tableText, dateKey, today } from '../lib/format'
 import { useOrderAlerts } from '../lib/orderAlerts'
 import { useKotReadyAlerts } from '../lib/kotAlerts'
 import { canPrintForOthers, printUnprintedKot, useUnprintedKots } from '../lib/kotUnprinted'
+import { hasUnsent } from '../lib/unsaved'
 import OrderAlertBanner from './OrderAlertBanner'
+import KotUnprintedBar from './KotUnprintedBar'
 import OfflineBar from './OfflineBar'
 import LangSwitch from './LangSwitch'
 import { usePwaInstall } from '../lib/pwa'
@@ -91,8 +93,9 @@ export default function Layout() {
   useKotReadyAlerts(!isSuperAdmin && !!company?.kot_enabled && company?.kot_screen !== false && (can('orders.create') || can('billing.manage')), (k) => toastKot.success(t('KOT #{n} is ready{where}', { n: k.number, where: k.table ? ` — ${tableText(t, k.table)}` : '' })), selected)
 
   // "KOT not printed" (platform admin switch, off by default): owner / counter manager / captains see a kitchen slip that a waiter's
-  // phone did not print, and print it from here. No second ring for an order that just rang as a new order.
-  const unprinted = useUnprintedKots(!isSuperAdmin && canPrintForOthers(company, user), selected, (k) => alerts.wasAnnounced(k.order_id))
+  // phone did not print, and print it from here. No second ring for a slip that was part of an order that just rang as a new order
+  // (dishes added to it later do ring).
+  const unprinted = useUnprintedKots(!isSuperAdmin && canPrintForOthers(company, user), selected, (k) => alerts.ringCovered(k.order_id, k.age))
   const [printingKot, setPrintingKot] = useState(null)
   const printKotAlert = async (k) => {
     if (printingKot) return
@@ -113,6 +116,12 @@ export default function Layout() {
   // Install as an app (PWA): native prompt where the browser supports it, short instructions elsewhere (iPhone Safari…)
   const pwa = usePwaInstall()
   const ask = useConfirm()
+  // Tapping the "KOT not printed" alert opens that order on the Orders page (a paid one is under "All today"). On the New order
+  // screen it asks first when dishes were picked but not sent, because leaving the page drops them.
+  const openKotAlert = async (k) => {
+    if (hasUnsent() && !(await ask({ title: 'Leave this order?', message: 'The dishes you picked are not sent yet and will be lost.', confirmText: 'Leave', cancelText: 'Stay here', tone: 'warning' }))) return
+    nav('/app/orders', { state: { focusOrder: k.order_id, tab: ['paid', 'cancelled'].includes(k.order?.status) ? 'all' : 'open' } })
+  }
   const toast = useToast()
   const doInstall = async () => {
     const r = await pwa.install()
@@ -174,9 +183,8 @@ export default function Layout() {
   )
 
   return (
-    <div className="flex min-h-full">
-      <OrderAlertBanner banners={alerts.banners} onDismiss={alerts.dismiss} onOpen={(o) => { alerts.dismiss(o.id); alerts.clearUnseen(); nav('/app/orders') }}
-        kots={unprinted.alerts} onPrintKot={printKotAlert} onCloseKot={unprinted.close} printingKot={printingKot} onOpenOrders={() => nav('/app/orders')} />
+    <div className="flex min-h-full" style={unprinted.alerts.length ? { '--kotbar': '3rem' } : undefined}>
+      <OrderAlertBanner banners={alerts.banners} onDismiss={alerts.dismiss} onOpen={(o) => { alerts.dismiss(o.id); alerts.clearUnseen(); nav('/app/orders') }} />
       {/* Desktop sidebar — Deep Teal */}
       <aside className={`sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-brand p-4 text-white ${side ? 'lg:flex' : ''}`}>
         <div className="flex items-center gap-3 rounded-2xl bg-white/10 p-3 ring-1 ring-white/10">
@@ -227,6 +235,7 @@ export default function Layout() {
             {showBell && BellBtn}
             <button onClick={() => setMore(true)} aria-label={t('Account menu')} className={side && !compactBar ? 'lg:hidden' : ''}><Avatar name={user?.name} className="!bg-ivory !text-brand !ring-0" /></button>
           </div>
+          <KotUnprintedBar kots={unprinted.alerts} onOpen={can('orders.view') ? openKotAlert : null} onPrint={printKotAlert} onClose={unprinted.close} printing={printingKot} />
         </header>
 
         {!isSuperAdmin && <OfflineBar />}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { ChefHat, Pencil, Plus, Printer, QrCode, StickyNote } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
@@ -24,6 +24,7 @@ export default function Orders() {
   const { t, lang } = useI18n()
   const nav = useNavigate()
   const { allCounters, nameOf, colorOf } = useCounter()
+  const loc = useLocation()
   const [tab, setTab] = useState('open')
   const { data, loading, reload } = useApi('/orders', { params: tab === 'open' ? { open: 1 } : { date: today() }, poll: 8000 })
 
@@ -48,12 +49,30 @@ export default function Orders() {
   const [printing, setPrinting] = useState(null)
   const reloadRef = useRef(reload)
   useEffect(() => { reloadRef.current = reload })
-  useEffect(() => { // a slip printed from the banner (or here) shows as printed at once, not at the next refresh
+  useEffect(() => { // a slip printed from the bar (or here) shows as printed at once, not at the next refresh
     if (!kotMarks) return undefined
     const on = () => reloadRef.current()
     window.addEventListener(KOT_PRINTED_EVENT, on)
     return () => window.removeEventListener(KOT_PRINTED_EVENT, on)
   }, [kotMarks])
+  // Opened from the "KOT not printed" bar: that order's card is scrolled to and marked for a few seconds. The request is used up at
+  // once, so a reload or coming back with the Back button does not jump again.
+  const [focus, setFocus] = useState(null)
+  const [asked, setAsked] = useState(null) // the visit (history key) whose request was taken
+  if (loc.state?.focusOrder && asked !== loc.key) {
+    setAsked(loc.key)
+    setFocus({ id: loc.state.focusOrder })
+    setTab(loc.state.tab || 'open')
+  }
+  useEffect(() => { if (loc.state?.focusOrder) nav(loc.pathname, { replace: true, state: null }) }, [loc.state, loc.pathname, nav])
+  useEffect(() => { if (focus) reloadRef.current() }, [focus]) // an order placed seconds ago may not be in the list on screen yet
+  const focusReady = !!focus && !loading && !!data?.some((o) => o.id === focus.id)
+  useEffect(() => {
+    if (!focus) return undefined
+    if (focusReady) document.getElementById(`order-${focus.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const timer = setTimeout(() => setFocus(null), focusReady ? 4000 : 10000) // not in the list (e.g. another person's takeaway, for a captain): give up quietly
+    return () => clearTimeout(timer)
+  }, [focus, focusReady])
   const printOne = async (k) => {
     if (printing) return
     setPrinting(k.id)
@@ -81,7 +100,7 @@ export default function Orders() {
           {data.map((o) => {
             const editable = !['paid', 'cancelled'].includes(o.status) && o.bill?.status !== 'paid' && can('orders.create')
             return (
-            <Card key={o.id} interactive={editable} onClick={editable ? (e) => { if (!e.target.closest('button, a')) nav(`/app/order/new?edit=${o.id}`) } : undefined} className={`flex flex-col ${o.waiter?.role === 'captain' ? 'border-l-[6px] border-[#7C3AED]' : ''}`}>
+            <Card key={o.id} id={`order-${o.id}`} interactive={editable} onClick={editable ? (e) => { if (!e.target.closest('button, a')) nav(`/app/order/new?edit=${o.id}`) } : undefined} className={`flex flex-col ${o.waiter?.role === 'captain' ? 'border-l-[6px] border-[#7C3AED]' : ''} ${focus?.id === o.id ? 'ring-2! ring-rose-500!' : ''}`}>
               <div className="flex items-start justify-between">
                 <div>
                   <div className="flex items-center gap-2 font-semibold">{o.table ? tableText(t, o.table.number) : lbl(t, o.type)}{o.table?.section && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">{o.table.section}</span>} {o.source === 'qr' && <QrCode className="h-3.5 w-3.5 text-brand" />}</div>

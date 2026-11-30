@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Company;
 use App\Models\Kot;
+use App\Models\Order;
+use App\Support\BizTime;
 use App\Support\Tenant;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -12,7 +14,7 @@ use Tests\TestCase;
 /**
  * "KOT not printed" alerts (company switch kot_unprinted_alert, platform admin only, off by default): kitchen slips a waiter's
  * phone did not print show up for the owner and counter manager, never for waiters or captains (GET /kots/unprinted), who print them and mark them
- * printed. The banner and the Print button are in the app (Layout / OrderAlertBanner / Orders).
+ * printed. The bar and the Print button are in the app (Layout / KotUnprintedBar / Orders).
  */
 class KotUnprintedAlertTest extends TestCase
 {
@@ -208,5 +210,141 @@ class KotUnprintedAlertTest extends TestCase
         $this->assertCount(0, $this->getJson("/api/kots/unprinted?id={$kot['id']}", $m2)->json('kots')); // not even by id
         $this->postJson("/api/kots/{$kot['id']}/printed", [], $m2)->assertNotFound();
         $this->assertSame(1, Kot::withoutGlobalScopes()->whereNull('printed_at')->count());
+    }
+
+    public function test_a_counter_manager_on_two_counters_is_alerted_about_the_counter_they_work_on_and_a_captain_never(): void
+    {
+        $admin = $this->login('admin@hms.test', 'Admin@12345');
+        $id = $this->companyId();
+        $this->putJson("/api/admin/companies/$id", ['multi_counter' => true, 'kot_enabled' => true, 'kot_print' => true, 'kot_unprinted_alert' => true], $admin)->assertOk();
+        $this->postJson("/api/admin/companies/$id/counters", ['name' => 'Counter 2'], $admin)->assertCreated();
+        $owner = $this->login('atithi@demo.test');
+        [$c1, $c2] = collect($this->getJson('/api/auth/me', $owner)->json('counters'))->pluck('id')->all();
+        $w1 = $this->staff($owner, 'w1@x.test', 'waiter', ['branch_id' => $c1, 'branch_ids' => [$c1]]);
+        $w2 = $this->staff($owner, 'w2@x.test', 'waiter', ['branch_id' => $c2, 'branch_ids' => [$c2]]);
+        $captain = $this->staff($owner, 'mgr@x.test', 'counter', ['branch_id' => $c1, 'branch_ids' => [$c1, $c2]]); // a counter manager on both counters
+        $only1 = $this->staff($owner, 'mgr1@x.test', 'counter', ['branch_id' => $c1, 'branch_ids' => [$c1]]);
+        $realCaptain = $this->staff($owner, 'cap@x.test', 'captain', ['branch_id' => $c1, 'branch_ids' => [$c1, $c2]]);
+
+        $this->postJson('/api/tables', ['number' => '1', 'capacity' => 4], $owner + ['X-Counter-Id' => $c2])->assertCreated();
+        $t1 = $this->getJson('/api/tables', $w1)->json('0.id');
+        $t2 = $this->getJson('/api/tables', $w2)->json('0.id');
+        $dish = $this->getJson('/api/menu/items', $w1)->json('0.id');
+        $o1 = $this->postJson('/api/orders', ['table_id' => $t1, 'items' => [['food_item_id' => $dish, 'quantity' => 1]]], $w1)->assertCreated()->json('id');
+        $o2 = $this->postJson('/api/orders', ['table_id' => $t2, 'items' => [['food_item_id' => $dish, 'quantity' => 2]]], $w2)->assertCreated()->json('id');
+
+        $this->assertSame([$o1], $this->unprinted($captain)->pluck('order_id')->all()); // the main counter
+        $this->assertSame([$o1], $this->unprinted($captain + ['X-Counter-Id' => $c1])->pluck('order_id')->all());
+        $this->assertSame([$o2], $this->unprinted($captain + ['X-Counter-Id' => $c2])->pluck('order_id')->all()); // after switching
+        $this->assertSame([$o1], $this->unprinted($only1 + ['X-Counter-Id' => $c2])->pluck('order_id')->all()); // not theirs: the header is ignored
+
+        $this->assertCount(0, $this->unprinted($realCaptain)); // captains are never alerted
+        $this->assertCount(0, $this->unprinted($realCaptain + ['X-Counter-Id' => $c2]));
+
+        // printing follows the same rule
+        $k2 = $this->unprinted($captain + ['X-Counter-Id' => $c2])->first()['id'];
+        $this->postJson("/api/kots/$k2/printed", [], $only1 + ['X-Counter-Id' => $c2])->assertNotFound();
+        $this->postJson("/api/kots/$k2/printed", [], $captain + ['X-Counter-Id' => $c2])->assertOk();
+        $this->assertCount(0, $this->unprinted($captain + ['X-Counter-Id' => $c2]));
+        $this->assertSame([$o1], $this->unprinted($captain)->pluck('order_id')->all());
+    }
+
+    public function test_the_newest_tickets_are_listed_when_many_wait(): void
+    {
+        $this->admin(['kot_enabled' => true, 'kot_print' => true, 'kot_unprinted_alert' => true]);
+        $owner = $this->login('atithi@demo.test');
+        $waiter = $this->staff($owner, 'w@x.test', 'waiter');
+        $table = $this->getJson('/api/tables', $owner)->json('0.id');
+        $dish = $this->getJson('/api/menu/items', $waiter)->json('0.id');
+        $o = $this->postJson('/api/orders', ['table_id' => $table, 'items' => [['food_item_id' => $dish, 'quantity' => 1]]], $waiter)->assertCreated()->json();
+        for ($i = 0; $i < 22; $i++) {
+            $this->postJson("/api/orders/{$o['id']}/items", ['items' => [['food_item_id' => $dish, 'quantity' => 1]]], $waiter)->assertOk();
+        }
+
+        // 23 wait, 20 are sent: the newest ones (a new slip must always be announced), in the order they were made
+        $this->assertSame(range(4, 23), $this->unprinted($owner)->pluck('number')->all());
+    }
+
+    /** Bills the order and takes the whole amount in cash. */
+    private function billAndPay(int $order, array $by): void
+    {
+        $bill = $this->postJson("/api/orders/$order/bill", [], $by)->assertSuccessful();
+        $this->postJson("/api/bills/{$bill->json('id')}/pay", ['payments' => [['method' => 'cash', 'amount' => (float) $bill->json('grand_total')]]], $by)->assertSuccessful();
+    }
+
+    private function ticket(int $order): Kot
+    {
+        return Tenant::unscoped(fn () => Kot::where('order_id', $order)->latest('id')->firstOrFail());
+    }
+
+    public function test_a_waiters_parcel_paid_before_its_slip_was_printed_is_still_alerted_until_someone_prints_it(): void
+    {
+        $this->admin(['kot_enabled' => true, 'kot_print' => true, 'kot_unprinted_alert' => true]);
+        $owner = $this->login('atithi@demo.test');
+        $waiter = $this->staff($owner, 'w@x.test', 'waiter');
+        $captain = $this->staff($owner, 'c@x.test', 'captain');
+        $id = $this->postJson('/api/orders', ['type' => 'takeaway', 'items' => [$this->line($waiter, 0)]], $waiter)->assertCreated()->json('id');
+        $this->assertNotContains($this->unprinted($owner)->firstWhere('order_id', $id)['order']['status'], ['paid', 'cancelled']);
+
+        // paid at once: the kitchen has not cooked it yet, so the alert stays and says where the app finds the order
+        $this->billAndPay($id, $waiter);
+        $alert = $this->unprinted($owner)->firstWhere('order_id', $id);
+        $this->assertSame('paid', $alert['order']['status']);
+        $this->assertCount(0, $this->unprinted($captain)); // captains are never alerted
+        $this->assertContains($alert['id'], collect($this->getJson('/api/kots', $owner)->json())->pluck('id')); // and it stays on the kitchen board
+        $this->assertNotContains($id, collect($this->getJson('/api/orders?open=1', $owner)->json())->pluck('id'));
+        $card = collect($this->getJson('/api/orders?date='.BizTime::today(), $owner)->json())->firstWhere('id', $id); // "All today" on the Orders page
+        $this->assertSame(['new', null], [$card['kots'][0]['status'], $card['kots'][0]['printed_at']]);
+
+        // printed: nobody is alerted any more and it leaves the kitchen board, like any billed order
+        $this->postJson("/api/kots/{$alert['id']}/printed", [], $owner)->assertOk();
+        $this->assertCount(0, $this->unprinted($owner));
+        $this->assertCount(0, $this->unprinted($captain));
+        $this->assertSame('served', $this->ticket($id)->status);
+        $this->assertSame('paid', Tenant::unscoped(fn () => Order::findOrFail($id)->status));
+    }
+
+    public function test_every_other_billed_order_closes_its_tickets_as_before(): void
+    {
+        $this->admin(['kot_enabled' => true, 'kot_print' => true, 'kot_unprinted_alert' => true]);
+        $owner = $this->login('atithi@demo.test');
+        $waiter = $this->staff($owner, 'w@x.test', 'waiter');
+        $captain = $this->staff($owner, 'c@x.test', 'captain');
+        $table = $this->getJson('/api/tables', $owner)->json('0.id');
+
+        // a table's bill comes after the meal
+        $dineIn = $this->postJson('/api/orders', ['table_id' => $table, 'items' => [$this->line($waiter, 0)]], $waiter)->assertCreated()->json('id');
+        $this->billAndPay($dineIn, $waiter);
+        $this->assertSame('served', $this->ticket($dineIn)->status);
+
+        // the owner's own counter sale, billed in one step
+        $own = $this->postJson('/api/orders', ['type' => 'takeaway', 'generate_bill' => true, 'items' => [$this->line($owner, 0)]], $owner)->assertCreated()->json('id');
+        $this->assertSame('served', $this->ticket($own)->status);
+        $this->assertCount(0, $this->unprinted($captain));
+
+        // a waiter's parcel whose slip was printed (or that the kitchen started) before it was paid
+        $printed = $this->postJson('/api/orders', ['type' => 'takeaway', 'items' => [$this->line($waiter, 0)]], $waiter)->assertCreated()->json('id');
+        $this->postJson("/api/kots/{$this->ticket($printed)->id}/printed", [], $waiter)->assertOk();
+        $this->assertSame('new', $this->ticket($printed)->status); // not billed yet: printing alone never closes a ticket
+        $this->billAndPay($printed, $waiter);
+        $this->assertSame('served', $this->ticket($printed)->status);
+        $cooking = $this->postJson('/api/orders', ['type' => 'takeaway', 'items' => [$this->line($waiter, 0)]], $waiter)->assertCreated()->json('id');
+        $this->patchJson("/api/kots/{$this->ticket($cooking)->id}/status", ['status' => 'cooking'], $owner)->assertOk();
+        $this->billAndPay($cooking, $waiter);
+        $this->assertSame('served', $this->ticket($cooking)->status);
+
+        // dishes added after the bill are a new ticket: printing it does not close it
+        $late = $this->postJson('/api/orders', ['type' => 'takeaway', 'items' => [$this->line($waiter, 0)]], $waiter)->assertCreated()->json('id');
+        $this->postJson("/api/orders/$late/bill", [], $waiter)->assertSuccessful();
+        $this->travel(5)->seconds();
+        $this->putJson("/api/orders/$late/items", ['items' => [$this->line($waiter, 0), $this->line($waiter, 1)]], $owner)->assertOk();
+        $this->postJson("/api/kots/{$this->ticket($late)->id}/printed", [], $owner)->assertOk();
+        $this->assertSame('new', $this->ticket($late)->status);
+
+        // switch off: a waiter's unprinted parcel closes with its bill too
+        $this->admin(['kot_unprinted_alert' => false]);
+        $off = $this->postJson('/api/orders', ['type' => 'takeaway', 'items' => [$this->line($waiter, 0)]], $waiter)->assertCreated()->json('id');
+        $this->billAndPay($off, $waiter);
+        $this->assertSame('served', $this->ticket($off)->status);
     }
 }

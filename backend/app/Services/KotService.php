@@ -63,7 +63,7 @@ class KotService
     }
 
     /**
-     * "KOT not printed" alerts (platform admin switch, off by default): the owner, counter manager and captains see kitchen slips
+     * "KOT not printed" alerts (platform admin switch, off by default): the owner and the counter manager see kitchen slips
      * that nobody printed, with a Print button. Only meaningful while printed slips are part of KOT (print on, or no kitchen screen).
      */
     public static function unprintedAlert(): bool
@@ -171,13 +171,35 @@ class KotService
         });
     }
 
-    /** The order was served or billed: its kitchen tickets are finished, so they leave the kitchen board (no order-status change). */
-    public function closeTickets(Order $order): void
+    /**
+     * The order was served or billed: its kitchen tickets are finished, so they leave the kitchen board (no order-status change).
+     *
+     * $billed: a parcel (any order that is not dine-in) is often paid before it is cooked. With "KOT not printed" alerts on, a waiter's
+     * or captain's slip nobody printed yet then stays open, so the alert is not lost with the payment; it closes once printed
+     * (closePrinted) or when the kitchen moves it along.
+     */
+    public function closeTickets(Order $order, bool $billed = false): void
     {
         if (! self::enabled()) {
             return;
         }
-        $order->kots()->whereIn('status', ['new', 'cooking', 'ready'])->update(['status' => 'served', 'served_at' => now()]);
+        $waiting = $billed && $order->type !== 'dine_in' && self::unprintedAlert()
+            ? $order->kots()->where('status', 'new')->whereNull('printed_at')->whereHas('sender', fn ($q) => $q->whereIn('role', ['waiter', 'captain']))->pluck('id')
+            : [];
+        $order->kots()->whereIn('status', ['new', 'cooking', 'ready'])->whereNotIn('id', $waiting)->update(['status' => 'served', 'served_at' => now()]);
+    }
+
+    /** A slip that closeTickets() left open for printing was printed: it now leaves the kitchen board like the rest of its billed order. */
+    public function closePrinted(Kot $kot): void
+    {
+        $order = $kot->order;
+        if ($kot->status !== 'new' || ! $order || $order->type === 'dine_in' || ! in_array($order->status, ['billed', 'paid'], true) || ! self::unprintedAlert()) {
+            return;
+        }
+        // dishes added after the bill are a new ticket the kitchen still has to cook: those stay
+        if ($order->bill && $kot->created_at <= $order->bill->created_at) {
+            $kot->update(['status' => 'served', 'served_at' => now()]);
+        }
     }
 
     private function syncOrder(Kot $kot, string $status): void

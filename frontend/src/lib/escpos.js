@@ -27,12 +27,32 @@ export const isPlain = (s) => !/[^\x20-\x7E\n]/.test(toAscii(s)) // eslint-disab
 import { qrRaster, upiLink } from './upiQr'
 const enc = new TextEncoder()
 
-export function buildReceipt({ bill, company, table, order_no, waiter, printer, customer_name }) {
+const PAY_WAYS = { cash: 'Cash', upi: 'UPI', card: 'Card', wallet: 'Wallet' }
+/**
+ * What the Fast text bill says under TOTAL: [['PAID (Cash)', 200], ['PAID (UPI)', 52]] - one line per way of paying, so a bill paid
+ * in one way has one line - or [['UNPAID', null]] (as with the UPI QR: every bill that is not paid yet). Nothing on a cancelled bill.
+ */
+function paidLines(bill) {
+  if (bill.status === 'void' || bill.status === 'cancelled') return []
+  if (bill.status !== 'paid') return [['UNPAID', null]]
+  const sums = {}
+  ;(bill.payments || []).forEach((p) => { const way = String(p.method || '').toLowerCase(); sums[way] = (sums[way] || 0) + Number(p.amount || 0) })
+  const known = Object.keys(PAY_WAYS)
+  const order = [...known, ...Object.keys(sums).filter((w) => !known.includes(w))]
+  const lines = order.filter((w) => sums[w] > 0).map((w) => {
+    const label = PAY_WAYS[w] || w.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
+    return [label ? `PAID (${label})` : 'PAID', sums[w]]
+  })
+  return lines.length ? lines : [['PAID', bill.grand_total]]
+}
+
+/** `customerPic` = the customer's name already drawn as a small picture (lib/receiptImage customerPicture), or null when it prints as plain text. */
+export function buildReceipt({ bill, company, table, order_no, waiter, printer, customer_name }, customerPic = null) {
   const wide = printer?.paper_width !== '58mm'
   const cols = wide ? 48 : 32
   const out = []
   const push = (...b) => out.push(...b)
-  const text = (s) => out.push(...enc.encode(String(s).replace(/[^\x20-\x7E\n]/g, '?')))
+  const text = (s) => out.push(...enc.encode(toAscii(s).replace(/[^\x20-\x7E\n]/g, '?')))
   const line = (s = '') => text(s + '\n')
   // Rules: a line of "_" letters. It sits at the bottom of its row, so it touches the line above with no gap. (Some printers print "-" and "="
   // as blank, and underlined blanks as nothing, so "_" is the one that works everywhere.) '=' is the same line in bold = a heavier rule.
@@ -53,7 +73,7 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
   const two = (l, r) => line(String(l).slice(0, cols - String(r).length - 1).padEnd(cols - String(r).length) + r)
   const money = (n) => Number(n).toFixed(2)
   const center = (s) => { push(ESC, 0x61, 1); line(s); push(ESC, 0x61, 0) }
-  const wrap = (s, w) => { const o = []; let cur = ''; String(s).split(/\s+/).forEach((word) => { while (word.length > w) { if (cur) { o.push(cur); cur = '' } o.push(word.slice(0, w)); word = word.slice(w) } if (!cur) cur = word; else if ((cur + ' ' + word).length <= w) cur += ' ' + word; else { o.push(cur); cur = word } }); if (cur) o.push(cur); return o }
+  const wrap = (s, w) => { const o = []; let cur = ''; toAscii(s).split(/\s+/).forEach((word) => { while (word.length > w) { if (cur) { o.push(cur); cur = '' } o.push(word.slice(0, w)); word = word.slice(w) } if (!cur) cur = word; else if ((cur + ' ' + word).length <= w) cur += ' ' + word; else { o.push(cur); cur = word } }); if (cur) o.push(cur); return o }
   const bold = (on) => push(ESC, 0x45, on ? 1 : 0)
   const size = (n) => push(GS, 0x21, n) // 0x00 normal, 0x01 tall, 0x11 tall + wide
 
@@ -87,8 +107,9 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
   if (wide) det.push(twoS(`Bill: ${bill.bill_no}`, when))
   else { det.push(`Bill: ${bill.bill_no}`); det.push(when) }
   if (table) det.push(/^parcel\b/i.test(String(table)) ? String(table) : `Table: ${table}`) // the waiter's name is not printed on the bill
-  if (customer_name) det.push(`Customer: ${customer_name}`)
+  if (customer_name && !customerPic) det.push(`Customer: ${customer_name}`)
   det.forEach((t) => line(t))
+  if (customerPic) out.push(...customerPic)
   dark() // dark line above the ITEM / QTY / AMT heading
   gap(4)
 
@@ -107,7 +128,7 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
     qty += Number(i.quantity)
     const rows = wrap(i.name, wN)
     const amt = money(i.price * i.quantity - i.discount + Number(i.tax))
-    line(rows[0].padEnd(wN + 1) + num(i.quantity, wQ) + (wide ? num(money(i.price), wR) : '') + num(amt, wA))
+    line((rows[0] || '').padEnd(wN + 1) + num(i.quantity, wQ) + (wide ? num(money(i.price), wR) : '') + num(amt, wA))
     rows.slice(1).forEach((r) => line('  ' + r))
   })
 
@@ -125,7 +146,15 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
   size(0)
   gap(5)
   dark() // line below TOTAL (it also separates the thank-you line)
-  // (no "Paid (cash)" line on the Fast text bill)
+  // PAID with how it was paid (one line per way: cash / UPI / ...), or UNPAID
+  const state = paidLines(bill)
+  if (state.length) {
+    gap(5)
+    bold(true)
+    state.forEach(([l, amount]) => (amount === null ? center(l) : two(l, money(amount))))
+    bold(false)
+    gap(3)
+  }
   const pay = upiLink(company, bill)
   if (pay) { // UPI payment QR for the exact amount (only on a bill that is not paid yet)
     gap(5)
@@ -270,6 +299,7 @@ const dropLink = (device) => { const l = links.get(device.id); if (l) clearTimeo
 export async function printBluetooth(bytes, { delay = 0, chunk = 100, settle = 1200, job = 'bill', ack = false } = {}) {
   const send = async (device) => {
     const link = links.get(device.id)
+    if (link) clearTimeout(link.timer) // the idle timer of the last print must not cut the link in the middle of this one (= half a slip, then a full slip)
     let w = link && device.gatt.connected ? link.char : null
     if (!w) {
       const server = device.gatt.connected ? device.gatt : await device.gatt.connect()

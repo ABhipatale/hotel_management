@@ -11,6 +11,8 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { useI18n } from '../../i18n'
 import { kotConnection, kotPrefs, printKot } from '../../lib/kotSlip'
+import { neverAskToPrint } from '../../lib/kotUnprinted'
+import { setUnsent } from '../../lib/unsaved'
 import { newRef, outbox } from '../../lib/outbox'
 import { buildLocalBill, offlineNumber } from '../../lib/localBill'
 import Receipt from '../../components/Receipt'
@@ -114,7 +116,12 @@ export default function NewOrder() {
   const changed = !base || lines.some((l) => l.quantity !== base[l.key]?.quantity) || Object.keys(base).some((k) => !cart[k])
   const isRunning = !!running && !editParam // a busy table's order, opened from Tables (not from Orders → Edit)
   const waitRun = !!tableId && !editParam && loadingRun // looking up whether this table has a running order
+  // dishes picked / changed here that were not sent yet (not while the popup after sending is open): the layout asks before its alert bar leaves this page
+  const unsent = !askKot && (editId && base ? changed : lines.length > 0)
+  useEffect(() => { setUnsent(unsent); return () => setUnsent(false) }, [unsent])
   const canSaveBill = isRunning && !editing?.bill && can('billing.manage')
+  // a busy table that already has an unpaid bill and nothing changed here: there is nothing to save, so the button takes the money
+  const canCollect = isRunning && !!editing?.bill && editing.bill.status !== 'paid' && can('billing.manage') && !changed && !notes.trim()
   // Parcel "Take money?" (an option the platform admin switches on): a parcel order sent to the kitchen asks the counter at once
   // whether the customer paid. Only for logins that can bill; everybody else, and every other order, keeps the kitchen-slip popup as before.
   const chosenTable = tableId ? (tables || []).find((x) => String(x.id) === String(tableId)) : null
@@ -185,7 +192,7 @@ export default function NewOrder() {
       list.reduce((p, k) => p.then(() => printKot(k, company, lang)).then(() => { api.post(`/kots/${k.id}/printed`).catch(() => {}) }), Promise.resolve())
         .catch((e) => toast.error(e.message ? t(e.message) : t('Printing failed')))
     }
-    const ask = printable && mode === 'ask' ? list : []
+    const ask = printable && mode === 'ask' && !neverAskToPrint(company, user) ? list : [] // "KOT not printed" on: a waiter is never asked, the others are told
     if (!ask.length && !pay) return false
     setAskKot({ kots: ask, sent: list.map((k) => k.number), to, title, pay })
     return true
@@ -351,7 +358,9 @@ export default function NewOrder() {
           <>
             {editing?.bill && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">{t('This order already has a bill. It will be updated with your changes (same bill number).')}</p>}
             <div className={`grid gap-2 ${canSaveBill ? 'grid-cols-2' : ''}`}>
-              <Button variant="accent" size="lg" className="w-full" disabled={!lines.length || !!busy || (isRunning && !changed && !notes.trim())} loading={busy === 'order'} onClick={() => submit(false)}>{t('Save changes')}</Button>
+              {canCollect
+                ? <Button variant="accent" size="lg" className="w-full" onClick={() => nav(`/app/billing?pay=${editing.bill.id}&from=new`)}>{t('Collect {amount}', { amount: money(editing.bill.grand_total) })}</Button>
+                : <Button variant="accent" size="lg" className="w-full" disabled={!lines.length || !!busy || (isRunning && !changed && !notes.trim())} loading={busy === 'order'} onClick={() => submit(false)}>{t('Save changes')}</Button>}
               {canSaveBill && <Button variant="secondary" size="lg" disabled={!lines.length || !!busy} loading={busy === 'bill'} onClick={() => submit(true)}>{t('Save & bill')}</Button>}
             </div>
           </>
@@ -519,7 +528,7 @@ export default function NewOrder() {
           )}
           {!list.length && <p className="py-10 text-center text-sm text-muted">{t('No dishes found')}</p>}
         </div>
-        <div className="hidden lg:block"><div className="sticky top-[4.25rem] h-[calc(100vh-5rem)] rounded-2xl border border-line bg-white p-4 shadow-card">{Cart}</div></div>
+        <div className="hidden lg:block"><div className="sticky top-[calc(4.25rem+var(--kotbar,0px))] h-[calc(100vh-5rem-var(--kotbar,0px))] rounded-2xl border border-line bg-white p-4 shadow-card">{Cart}</div></div>
       </div>
 
       {count > 0 && (
