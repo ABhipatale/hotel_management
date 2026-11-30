@@ -115,6 +115,8 @@ export default function NewOrder() {
   const isRunning = !!running && !editParam // a busy table's order, opened from Tables (not from Orders → Edit)
   const waitRun = !!tableId && !editParam && loadingRun // looking up whether this table has a running order
   const canSaveBill = isRunning && !editing?.bill && can('billing.manage')
+  // a busy table that already has an unpaid bill and nothing changed here: there is nothing to save, so the button takes the money
+  const canCollect = isRunning && !!editing?.bill && editing.bill.status !== 'paid' && can('billing.manage') && !changed && !notes.trim()
   // Parcel "Take money?" (an option the platform admin switches on): a parcel order sent to the kitchen asks the counter at once
   // whether the customer paid. Only for logins that can bill; everybody else, and every other order, keeps the kitchen-slip popup as before.
   const chosenTable = tableId ? (tables || []).find((x) => String(x.id) === String(tableId)) : null
@@ -351,7 +353,9 @@ export default function NewOrder() {
           <>
             {editing?.bill && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">{t('This order already has a bill. It will be updated with your changes (same bill number).')}</p>}
             <div className={`grid gap-2 ${canSaveBill ? 'grid-cols-2' : ''}`}>
-              <Button variant="accent" size="lg" className="w-full" disabled={!lines.length || !!busy || (isRunning && !changed && !notes.trim())} loading={busy === 'order'} onClick={() => submit(false)}>{t('Save changes')}</Button>
+              {canCollect
+                ? <Button variant="accent" size="lg" className="w-full" onClick={() => nav(`/app/billing?pay=${editing.bill.id}&from=new`)}>{t('Collect {amount}', { amount: money(editing.bill.grand_total) })}</Button>
+                : <Button variant="accent" size="lg" className="w-full" disabled={!lines.length || !!busy || (isRunning && !changed && !notes.trim())} loading={busy === 'order'} onClick={() => submit(false)}>{t('Save changes')}</Button>}
               {canSaveBill && <Button variant="secondary" size="lg" disabled={!lines.length || !!busy} loading={busy === 'bill'} onClick={() => submit(true)}>{t('Save & bill')}</Button>}
             </div>
           </>
