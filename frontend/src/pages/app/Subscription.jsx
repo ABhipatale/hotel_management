@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { CalendarCheck } from 'lucide-react'
-import { purchase } from '../../lib/payment'
+import { purchase, usePaymentRecovery } from '../../lib/payment'
 import { useT } from '../../i18n'
-import PlanCards from '../../components/PlanCards'
+import PlanCards, { ConfirmingBanner } from '../../components/PlanCards'
 import { useApi } from '../../lib/useApi'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
@@ -21,6 +21,16 @@ export default function Subscription() {
   const { data: pays, reload: reloadPays } = useApi('/subscription/payments')
   const [busy, setBusy] = useState(null)
 
+  const { confirming, setConfirming, checking, checkNow } = usePaymentRecovery({
+    enabled: true,
+    onActivated: async () => {
+      toast.success(t('Payment successful. Subscription updated'))
+      await refresh()
+      reload()
+      reloadPays()
+    },
+  })
+
   const buy = async (cycle) => {
     const amount = cycle === 'yearly' ? price.price_yearly : price.price_monthly
     const yearly = cycle === 'yearly'
@@ -30,14 +40,30 @@ export default function Subscription() {
       message: expiredNow
         ? (yearly ? t('{amount} for 1 year. Access is restored immediately.', { amount: money(amount) }) : t('{amount} for 1 month. Access is restored immediately.', { amount: money(amount) }))
         : (yearly ? t('{amount} for 1 year. It is added after your current end date.', { amount: money(amount) }) : t('{amount} for 1 month. It is added after your current end date.', { amount: money(amount) })),
-      confirmText: t('Pay {amount}', { amount: money(amount) }),
+      confirmText: amount > 0 ? t('Pay {amount}', { amount: money(amount) }) : t('Activate free plan'),
       tone: 'primary',
     }))) return
     setBusy(cycle)
     try {
-      const sub = await purchase(cycle)
-      if (sub) { toast.success(t('Payment successful. Subscription updated')); await refresh(); reload(); reloadPays() }
-    } catch (e) { toast.error(e) } finally { setBusy(null) }
+      const sub = await purchase(cycle, (state, orderId) => {
+        if (state === 'confirming') setConfirming({ orderId, manual: false })
+      })
+      if (sub) {
+        setConfirming(null)
+        toast.success(t('Payment successful. Subscription updated'))
+        await refresh()
+        reload()
+        reloadPays()
+      }
+    } catch (e) {
+      if (e?.confirming) {
+        setConfirming({ orderId: e.orderId, manual: true })
+        reloadPays()
+      } else {
+        setConfirming(null)
+        toast.error(e)
+      }
+    } finally { setBusy(null) }
   }
 
   if (loading || !price) return <Spinner />
@@ -63,6 +89,14 @@ export default function Subscription() {
         {sub && !expired && <span className={`rounded-full px-3.5 py-1.5 text-sm font-extrabold ${daysLeft <= 7 ? 'bg-accent text-white' : 'bg-brand-soft text-brand'}`}>{daysLeft === 1 ? t('1 day left') : t('{n} days left', { n: Math.max(daysLeft, 0) })}</span>}
       </Card>
 
+      <ConfirmingBanner
+        confirming={confirming}
+        checking={checking}
+        onCheck={async () => {
+          if (!(await checkNow())) toast.error(t('Still confirming with Razorpay. Please try again in a moment.'))
+        }}
+      />
+
       {/* Prices */}
       <section>
         <SectionTitle title={expired ? 'Renew your subscription' : 'Extend your subscription'} />
@@ -74,8 +108,18 @@ export default function Subscription() {
         <Table rows={pays} empty="No payments yet" columns={[
           { header: 'Invoice', key: 'invoice_no' },
           { header: 'Date', render: (p) => dateOnly(p.paid_at || p.created_at) },
-          { header: 'Amount', render: (p) => <b className="tabular">{money(p.amount)}</b> },
-          { header: 'Status', render: (p) => <Badge tone={statusTone(p.status)}>{p.status}</Badge> },
+          { header: 'Amount', render: (p) => (
+            <div>
+              <b className="tabular">{money(p.amount)}</b>
+              {Number(p.refunded_amount) > 0 && <div className="text-xs text-amber-700">{t('Refunded')}: {money(p.refunded_amount)}</div>}
+            </div>
+          ) },
+          { header: 'Status', render: (p) => (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone={statusTone(p.status)}>{p.status}</Badge>
+              {p.status === 'paid' && Number(p.refunded_amount) > 0 && <Badge tone="amber">{t('Partial refund')}</Badge>}
+            </div>
+          ) },
         ]} />
       </section>
     </div>

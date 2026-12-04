@@ -181,7 +181,7 @@ export function Badge({ tone = 'slate', children, dot }) {
 }
 
 export const statusTone = (s) =>
-  ({ active: 'green', trial: 'blue', paid: 'green', available: 'green', ready: 'blue', served: 'green', accepted: 'blue', pending: 'amber', preparing: 'amber', unpaid: 'amber', inactive: 'slate', suspended: 'red', cancelled: 'red', void: 'red', expired: 'red', open: 'amber', resolved: 'green', closed: 'slate' })[s] || 'slate'
+  ({ active: 'green', trial: 'blue', paid: 'green', available: 'green', ready: 'blue', served: 'green', accepted: 'blue', pending: 'amber', preparing: 'amber', unpaid: 'amber', refunded: 'amber', inactive: 'slate', suspended: 'red', cancelled: 'red', void: 'red', expired: 'red', failed: 'red', open: 'amber', resolved: 'green', closed: 'slate' })[s] || 'slate'
 
 /* ───────────────────────── Overlays ───────────────────────── */
 /** Bottom sheet on phones, centred dialog on larger screens. */

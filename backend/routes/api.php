@@ -62,6 +62,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('pricing', [SuperAdminController::class, 'pricing']);
         Route::put('pricing', [SuperAdminController::class, 'savePricing']);
         Route::get('payments', [SuperAdminController::class, 'payments']);
+        Route::post('payments/{id}/check', [SuperAdminController::class, 'checkPayment']);
         Route::get('settings', [SuperAdminController::class, 'settings']);
         Route::put('settings', [SuperAdminController::class, 'saveSettings']);
         Route::get('tickets', [SuperAdminController::class, 'tickets']);
@@ -78,6 +79,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::get('subscription/payments', [SubscriptionController::class, 'payments'])->middleware('perm:subscription.manage');
         Route::post('subscription/checkout', [SubscriptionController::class, 'checkout'])->middleware('perm:subscription.manage');
         Route::post('subscription/confirm', [SubscriptionController::class, 'confirm'])->middleware('perm:subscription.manage');
+        Route::post('subscription/check', [SubscriptionController::class, 'check'])->middleware(['perm:subscription.manage', 'throttle:20,1']);
         Route::get('support', [SettingsController::class, 'tickets']);
         Route::post('support', [SettingsController::class, 'createTicket']);
 

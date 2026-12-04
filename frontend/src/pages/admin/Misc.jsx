@@ -7,7 +7,20 @@ import { useToast } from '../../context/ToastContext'
 import { Badge, Button, Card, Input, Modal, PageHeader, Select, Spinner, statusTone, Table, Textarea } from '../../components/ui'
 
 export function AdminPayments() {
-  const { data, loading } = useApi('/admin/payments')
+  const toast = useToast()
+  const tr = useT()
+  const { data, loading, reload } = useApi('/admin/payments')
+  const [checkingId, setCheckingId] = useState(null)
+
+  const check = async (p) => {
+    setCheckingId(p.id)
+    try {
+      const { data: res } = await api.post(`/admin/payments/${p.id}/check`)
+      toast.success(res.activated ? 'Payment confirmed. Subscription updated' : (res.note || 'Payment checked'))
+      reload()
+    } catch (e) { toast.error(e) } finally { setCheckingId(null) }
+  }
+
   if (loading) return <Spinner />
   return (
     <>
@@ -15,11 +28,31 @@ export function AdminPayments() {
       <Table rows={data.data} columns={[
         { header: 'Invoice', key: 'invoice_no' },
         { header: 'Company', render: (p) => p.company?.name },
-        { header: 'Amount', render: (p) => money(p.amount) },
+        { header: 'Amount', render: (p) => (
+          <div>
+            <div>{money(p.amount)}</div>
+            {Number(p.refunded_amount) > 0 && <div className="text-xs text-amber-700">{tr('Refunded')}: {money(p.refunded_amount)}</div>}
+          </div>
+        ) },
         { header: 'Type', render: (p) => <Badge tone={p.mode === 'offline' ? 'amber' : 'green'} dot={false}>{p.mode === 'offline' ? 'Offline' : 'Online'}</Badge> },
-        { header: 'Method', render: (p) => p.mode === 'offline' ? [p.method, p.note].filter(Boolean).join(' · ') || '—' : p.gateway || '—' },
-        { header: 'Status', render: (p) => <Badge tone={statusTone(p.status)}>{p.status}</Badge> },
+        { header: 'Method', render: (p) => (
+          <div>
+            <div>{p.mode === 'offline' ? [p.method, p.note].filter(Boolean).join(' · ') || '—' : p.gateway || '—'}</div>
+            {p.gateway_payment_id && <div className="text-xs text-muted">{p.gateway_payment_id}</div>}
+          </div>
+        ) },
+        { header: 'Status', render: (p) => (
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone={statusTone(p.status)}>{p.status}</Badge>
+              {p.status === 'paid' && Number(p.refunded_amount) > 0 && <Badge tone="amber">{tr('Partial refund')}</Badge>}
+              {p.review_note && <Badge tone="red">{tr('Needs review')}</Badge>}
+            </div>
+            {p.review_note && <div className="text-xs text-rose-700">{p.review_note}</div>}
+          </div>
+        ) },
         { header: 'Paid', render: (p) => dt(p.paid_at) },
+        { header: '', className: 'text-right', render: (p) => p.gateway === 'razorpay' && p.gateway_ref ? <Button size="sm" variant="secondary" loading={checkingId === p.id} onClick={() => check(p)}>Check</Button> : null },
       ]} />
     </>
   )

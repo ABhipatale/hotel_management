@@ -4,11 +4,11 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useApi } from '../../lib/useApi'
-import { purchase } from '../../lib/payment'
+import { purchase, usePaymentRecovery } from '../../lib/payment'
 import { useT } from '../../i18n'
 import LangSwitch from '../../components/LangSwitch'
 import { money } from '../../lib/format'
-import PlanCards from '../../components/PlanCards'
+import PlanCards, { ConfirmingBanner } from '../../components/PlanCards'
 import { Button, Card, Spinner } from '../../components/ui'
 
 /** First screen for a company that has no subscription yet: choose monthly or yearly and pay. */
@@ -17,9 +17,17 @@ export default function Onboarding() {
   const t = useT()
   const toast = useToast()
   const ask = useConfirm()
-  const { data: price } = useApi('/subscription/pricing', { skip: !can('subscription.manage') })
-  const [busy, setBusy] = useState(null)
   const owner = can('subscription.manage')
+  const { data: price } = useApi('/subscription/pricing', { skip: !owner })
+  const [busy, setBusy] = useState(null)
+
+  const { confirming, setConfirming, checking, checkNow } = usePaymentRecovery({
+    enabled: owner,
+    onActivated: async () => {
+      toast.success(t('Payment successful. Welcome!'))
+      await refresh()
+    },
+  })
 
   const buy = async (cycle) => {
     const amount = cycle === 'yearly' ? price.price_yearly : price.price_monthly
@@ -28,14 +36,27 @@ export default function Onboarding() {
       message: cycle === 'yearly'
         ? t('{amount} for 1 year. Your app opens as soon as the payment succeeds.', { amount: money(amount) })
         : t('{amount} for 1 month. Your app opens as soon as the payment succeeds.', { amount: money(amount) }),
-      confirmText: t('Pay {amount}', { amount: money(amount) }),
+      confirmText: amount > 0 ? t('Pay {amount}', { amount: money(amount) }) : t('Activate free plan'),
       tone: 'primary',
     }))) return
     setBusy(cycle)
     try {
-      const sub = await purchase(cycle)
-      if (sub) { toast.success(t('Payment successful. Welcome!')); await refresh() }
-    } catch (e) { toast.error(e) } finally { setBusy(null) }
+      const sub = await purchase(cycle, (state, orderId) => {
+        if (state === 'confirming') setConfirming({ orderId, manual: false })
+      })
+      if (sub) {
+        setConfirming(null)
+        toast.success(t('Payment successful. Welcome!'))
+        await refresh()
+      }
+    } catch (e) {
+      if (e?.confirming) {
+        setConfirming({ orderId: e.orderId, manual: true })
+      } else {
+        setConfirming(null)
+        toast.error(e)
+      }
+    } finally { setBusy(null) }
   }
 
   return (
@@ -64,6 +85,14 @@ export default function Onboarding() {
           <h1 className="mt-3 text-[22px] font-extrabold leading-tight tracking-tight">{t('Choose your plan to get started')}</h1>
           <p className="mt-1 text-sm text-muted">{t('Pick monthly or yearly. You can renew any time from the Subscription page.')}</p>
         </Card>
+
+        <ConfirmingBanner
+          confirming={confirming}
+          checking={checking}
+          onCheck={async () => {
+            if (!(await checkNow())) toast.error(t('Still confirming with Razorpay. Please try again in a moment.'))
+          }}
+        />
 
         {owner
           ? (price ? <PlanCards price={price} onBuy={buy} busy={busy} verb="Start" /> : <Spinner />)

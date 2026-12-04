@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Company;
 use App\Models\SubscriptionPayment;
+use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -24,23 +25,70 @@ class PaymentGateway
         return ! $this->configured() && ! app()->environment('production');
     }
 
+    private function client(): PendingRequest
+    {
+        return Http::withBasicAuth((string) config('services.razorpay.key_id'), (string) config('services.razorpay.key_secret'))
+            ->acceptJson()
+            ->timeout(15)
+            ->baseUrl('https://api.razorpay.com/v1');
+    }
+
     /** Creates a Razorpay order for a pending payment and returns its id. The amount always comes from our DB. */
     public function createOrder(SubscriptionPayment $payment, Company $company): string
     {
-        $res = Http::withBasicAuth((string) config('services.razorpay.key_id'), (string) config('services.razorpay.key_secret'))
-            ->acceptJson()->timeout(15)
-            ->post('https://api.razorpay.com/v1/orders', [
-                'amount' => (int) round(((float) $payment->amount) * 100), // paise
-                'currency' => 'INR',
-                'receipt' => $payment->invoice_no,
-                'notes' => ['company_id' => (string) $company->id, 'cycle' => (string) $payment->billing_cycle],
-            ]);
+        $res = $this->client()->post('/orders', [
+            'amount' => (int) round(((float) $payment->amount) * 100), // paise
+            'currency' => 'INR',
+            'receipt' => $payment->invoice_no,
+            'notes' => ['company_id' => (string) $company->id, 'cycle' => (string) $payment->billing_cycle],
+        ]);
 
         if (! $res->successful() || ! $res->json('id')) {
             throw new \RuntimeException('Razorpay order creation failed (HTTP '.$res->status().')');
         }
 
         return (string) $res->json('id');
+    }
+
+    /** Fetches all payment attempts recorded against a Razorpay order. */
+    public function fetchOrderPayments(string $orderId): array
+    {
+        $res = $this->client()->get("/orders/{$orderId}/payments");
+        if (! $res->successful()) {
+            throw new \RuntimeException('Razorpay order payments fetch failed (HTTP '.$res->status().')');
+        }
+
+        return (array) ($res->json('items') ?? []);
+    }
+
+    /** Fetches a single payment's authoritative state from Razorpay. */
+    public function fetchPayment(string $paymentId): array
+    {
+        $res = $this->client()->get("/payments/{$paymentId}");
+        if (! $res->successful() || ! $res->json('id')) {
+            throw new \RuntimeException('Razorpay payment fetch failed (HTTP '.$res->status().')');
+        }
+
+        return (array) $res->json();
+    }
+
+    /** Captures an authorized Razorpay payment for the expected INR amount in paise. */
+    public function capturePayment(string $paymentId, int $amountPaise): array
+    {
+        $res = $this->client()->post("/payments/{$paymentId}/capture", [
+            'amount' => $amountPaise,
+            'currency' => 'INR',
+        ]);
+
+        if ($res->status() === 400 && str_contains(strtolower((string) $res->json('error.description')), 'already been captured')) {
+            return $this->fetchPayment($paymentId);
+        }
+
+        if (! $res->successful()) {
+            throw new \RuntimeException('Razorpay payment capture failed (HTTP '.$res->status().')');
+        }
+
+        return (array) $res->json();
     }
 
     /** Checkout callback signature: HMAC-SHA256(order_id|payment_id, key_secret). */

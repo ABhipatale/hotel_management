@@ -123,4 +123,108 @@ class PurchaseFlowTest extends TestCase
         $this->postJson('/api/subscription/confirm', ['order_id' => 'order_ABC123', 'razorpay_payment_id' => 'pay_1', 'razorpay_signature' => $sig], $o)->assertCreated();
         $this->assertSame(1, SubscriptionPayment::where('status', 'paid')->count());
     }
+
+    public function test_zero_price_starts_free_and_sub_one_rupee_prices_are_rejected(): void
+    {
+        $admin = $this->h('admin@hms.test', 'Admin@12345');
+        $this->putJson('/api/admin/pricing', ['price_monthly' => 0.50, 'price_yearly' => 5500], $admin)->assertStatus(422);
+
+        $o = $this->pendingCompany();
+        $id = Company::where('slug', 'self-buy')->value('id');
+        $this->putJson("/api/admin/companies/{$id}", ['price_monthly' => 0.99], $admin)->assertStatus(422);
+        $this->putJson("/api/admin/companies/{$id}", ['price_monthly' => 0], $admin)->assertOk();
+
+        $this->postJson('/api/subscription/checkout', ['billing_cycle' => 'monthly'], $o)
+            ->assertOk()
+            ->assertJsonPath('mode', 'free')
+            ->assertJsonPath('amount', 0);
+
+        $this->getJson('/api/tables', $o)->assertOk();
+        $this->assertSame('free', SubscriptionPayment::where('company_id', $id)->value('gateway'));
+    }
+
+    public function test_order_is_reused_for_same_cycle_and_new_order_created_for_different_cycle(): void
+    {
+        config(['services.razorpay.key_id' => 'rzp_test_x', 'services.razorpay.key_secret' => 'sekret']);
+        Http::fake([
+            'api.razorpay.com/v1/orders' => Http::sequence()
+                ->push(['id' => 'order_M1'], 200)
+                ->push(['id' => 'order_Y1'], 200),
+            'api.razorpay.com/v1/orders/*/payments' => Http::response(['items' => []], 200),
+        ]);
+
+        $o = $this->pendingCompany();
+        $this->postJson('/api/subscription/checkout', ['billing_cycle' => 'monthly'], $o)->assertOk()->assertJsonPath('order_id', 'order_M1');
+        // Same cycle within 30 minutes reuses the open order
+        $this->postJson('/api/subscription/checkout', ['billing_cycle' => 'monthly'], $o)->assertOk()->assertJsonPath('order_id', 'order_M1');
+        // Different cycle creates a new order
+        $this->postJson('/api/subscription/checkout', ['billing_cycle' => 'yearly'], $o)->assertOk()->assertJsonPath('order_id', 'order_Y1');
+
+        $this->assertSame(2, SubscriptionPayment::where('gateway', 'razorpay')->count());
+    }
+
+    public function test_confirm_when_razorpay_api_is_down_activates_on_signature_and_flags_for_review(): void
+    {
+        config(['services.razorpay.key_id' => 'rzp_test_x', 'services.razorpay.key_secret' => 'sekret']);
+        Http::fake([
+            'api.razorpay.com/v1/orders' => Http::response(['id' => 'order_DOWN'], 200),
+            'api.razorpay.com/v1/payments/pay_down' => Http::response(['error' => 'timeout'], 503),
+            'api.razorpay.com/v1/orders/order_DOWN/payments' => Http::response([
+                'items' => [['id' => 'pay_down', 'order_id' => 'order_DOWN', 'amount' => 50000, 'currency' => 'INR', 'status' => 'captured']],
+            ], 200),
+        ]);
+
+        $o = $this->pendingCompany();
+        $this->postJson('/api/subscription/checkout', ['billing_cycle' => 'monthly'], $o)->assertOk();
+
+        $sig = hash_hmac('sha256', 'order_DOWN|pay_down', 'sekret');
+        $this->postJson('/api/subscription/confirm', [
+            'order_id' => 'order_DOWN', 'razorpay_payment_id' => 'pay_down', 'razorpay_signature' => $sig,
+        ], $o)->assertCreated();
+
+        $this->getJson('/api/tables', $o)->assertOk();
+        $pay = SubscriptionPayment::where('gateway_ref', 'order_DOWN')->firstOrFail();
+        $this->assertNotNull($pay->review_note);
+
+        // Other company cannot check this company's order
+        $atithi = $this->h('atithi@demo.test', 'Demo@12345');
+        $this->postJson('/api/subscription/check', ['order_id' => 'order_DOWN'], $atithi)->assertOk()->assertJsonPath('activated', false);
+
+        // Admin Check clears review_note once Razorpay confirms capture
+        $admin = $this->h('admin@hms.test', 'Admin@12345');
+        $this->postJson("/api/admin/payments/{$pay->id}/check", [], $admin)->assertOk();
+        $this->assertNull($pay->fresh()->review_note);
+    }
+
+    public function test_owner_payment_history_hides_old_pending_and_failed_rows(): void
+    {
+        $o = $this->pendingCompany();
+        $id = Company::where('slug', 'self-buy')->value('id');
+
+        $recent = SubscriptionPayment::create([
+            'company_id' => $id, 'invoice_no' => 'INV-REC', 'amount' => 500, 'billing_cycle' => 'monthly',
+            'gateway' => 'razorpay', 'gateway_ref' => 'ord_rec', 'status' => 'pending',
+        ]);
+        $old = SubscriptionPayment::create([
+            'company_id' => $id, 'invoice_no' => 'INV-OLD', 'amount' => 500, 'billing_cycle' => 'monthly',
+            'gateway' => 'razorpay', 'gateway_ref' => 'ord_old', 'status' => 'pending',
+        ]);
+        SubscriptionPayment::whereKey($old->id)->update(['created_at' => now()->subHours(2)]);
+        $failed = SubscriptionPayment::create([
+            'company_id' => $id, 'invoice_no' => 'INV-FAIL', 'amount' => 500, 'billing_cycle' => 'monthly',
+            'gateway' => 'razorpay', 'gateway_ref' => 'ord_fail', 'status' => 'failed',
+        ]);
+
+        $list = $this->getJson('/api/subscription/payments', $o)->assertOk()->json();
+        $invoices = collect($list)->pluck('invoice_no')->all();
+        $this->assertContains($recent->invoice_no, $invoices);
+        $this->assertNotContains($old->invoice_no, $invoices);
+        $this->assertNotContains($failed->invoice_no, $invoices);
+
+        // Super admin still sees all rows
+        $admin = $this->h('admin@hms.test', 'Admin@12345');
+        $adminInvoices = collect($this->getJson('/api/admin/payments', $admin)->assertOk()->json('data'))->pluck('invoice_no')->all();
+        $this->assertContains('INV-OLD', $adminInvoices);
+        $this->assertContains('INV-FAIL', $adminInvoices);
+    }
 }

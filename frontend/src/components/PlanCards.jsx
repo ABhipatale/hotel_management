@@ -1,9 +1,30 @@
-import { Check, ShieldCheck } from 'lucide-react'
+import { Check, Clock, ShieldCheck } from 'lucide-react'
 import { money } from '../lib/format'
 import { useT } from '../i18n'
 import { Button, Card } from './ui'
 
 export const INCLUDED = ['Unlimited staff & tables', 'QR menu ordering', 'Thermal bill printing', 'Reports & inventory', 'Expenses & profit tracking']
+
+export function ConfirmingBanner({ confirming, checking, onCheck }) {
+  const t = useT()
+  if (!confirming) return null
+  return (
+    <Card className="border-amber-200 !bg-amber-50">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700"><Clock className="h-5 w-5" /></span>
+          <div>
+            <div className="text-sm font-extrabold text-amber-950">{t('Confirming your payment — please do not pay again.')}</div>
+            <div className="mt-0.5 text-xs text-amber-800">{t('If money was deducted, your plan will start automatically once verified.')}</div>
+          </div>
+        </div>
+        {confirming.manual && (
+          <Button size="sm" variant="secondary" loading={checking} onClick={onCheck}>{t('Check payment status')}</Button>
+        )}
+      </div>
+    </Card>
+  )
+}
 
 /** Monthly / yearly price cards with the shared "included" list. `onBuy(cycle)`; `busy` is the cycle being paid. */
 export default function PlanCards({ price, onBuy, busy, verb = 'Buy' }) {

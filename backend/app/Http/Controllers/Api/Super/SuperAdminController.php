@@ -37,15 +37,21 @@ class SuperAdminController extends Controller
             'companies_active' => Company::where('status', 'active')->count(),
             'companies_inactive' => Company::whereIn('status', ['inactive', 'suspended'])->count(),
             'subscribers' => $active->count(),
-            'revenue_total' => (float) SubscriptionPayment::where('status', 'paid')->sum('amount'),
+            'revenue_total' => round((float) SubscriptionPayment::whereIn('status', ['paid', 'refunded'])
+                ->selectRaw('COALESCE(SUM(CASE WHEN amount > refunded_amount THEN amount - refunded_amount ELSE 0 END), 0) as net')
+                ->value('net'), 2),
             'mrr' => round($mrr, 2),
             'expiring_soon' => Subscription::whereIn('status', ['active', 'trial'])->whereBetween('ends_at', [now(), now()->addDays(7)])->count(),
             'users_total' => User::whereNotNull('company_id')->count(),
             'orders_total' => Order::count(),
             'cycle_breakdown' => Subscription::where('status', 'active')->where('ends_at', '>', now())
                 ->select('billing_cycle as name', DB::raw('count(*) as total'))->groupBy('billing_cycle')->get(),
-            'revenue_by_month' => SubscriptionPayment::where('status', 'paid')->where('paid_at', '>=', now()->subMonths(11)->startOfMonth())->get()
-                ->groupBy(fn ($p) => $p->paid_at->format('Y-m'))->map(fn ($g) => round($g->sum('amount'), 2)),
+            'revenue_by_month' => SubscriptionPayment::whereIn('status', ['paid', 'refunded'])
+                ->whereNotNull('paid_at')
+                ->where('paid_at', '>=', now()->subMonths(11)->startOfMonth())
+                ->get()
+                ->groupBy(fn ($p) => $p->paid_at->format('Y-m'))
+                ->map(fn ($g) => round($g->sum(fn ($p) => max(0, (float) $p->amount - (float) $p->refunded_amount)), 2)),
         ];
     }
 
@@ -147,8 +153,8 @@ class SuperAdminController extends Controller
             'kot_print' => 'sometimes|boolean',
             'kot_print_mode' => 'sometimes|nullable|in:auto,ask,off',
             // this company's own subscription price; empty / null = use the platform default price
-            'price_monthly' => 'sometimes|nullable|numeric|min:0|max:10000000',
-            'price_yearly' => 'sometimes|nullable|numeric|min:0|max:100000000',
+            'price_monthly' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:10000000', $this->priceRule()],
+            'price_yearly' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100000000', $this->priceRule()],
         ]);
         if (array_key_exists('multi_counter', $data)) {
             if ((bool) $data['multi_counter'] !== (bool) $c->multi_counter) {
@@ -277,8 +283,8 @@ class SuperAdminController extends Controller
     public function savePricing(Request $request)
     {
         $d = $request->validate([
-            'price_monthly' => 'required|numeric|min:0|max:10000000',
-            'price_yearly' => 'required|numeric|min:0|max:100000000',
+            'price_monthly' => ['required', 'numeric', 'min:0', 'max:10000000', $this->priceRule()],
+            'price_yearly' => ['required', 'numeric', 'min:0', 'max:100000000', $this->priceRule()],
         ]);
         SubscriptionPlan::current()->update($d);
         AuditLog::record('super.pricing.update', 'subscription_plan', null, $d);
@@ -286,10 +292,37 @@ class SuperAdminController extends Controller
         return $this->pricing();
     }
 
+    /** Razorpay rejects amounts between ₹0.01 and ₹0.99; allow 0 (free) or >= ₹1. */
+    private function priceRule(): \Closure
+    {
+        return function (string $attr, mixed $value, \Closure $fail): void {
+            if ($value !== null && $value !== '' && (float) $value > 0 && (float) $value < 1) {
+                $fail('Price must be 0 (free) or at least ₹1.');
+            }
+        };
+    }
+
     // --- Payments / reports ---
     public function payments(Request $r)
     {
         return SubscriptionPayment::with('company:id,name,uid')->latest()->paginate(30);
+    }
+
+    public function checkPayment(int $id, \App\Services\PaymentGateway $gw, SubscriptionService $subs)
+    {
+        $payment = SubscriptionPayment::findOrFail($id);
+        if ($payment->gateway !== 'razorpay' || ! $payment->gateway_ref) {
+            return ['payment' => $payment->load('company:id,name,uid'), 'activated' => false, 'note' => 'Not a Razorpay order.'];
+        }
+        abort_unless($gw->configured(), 503, 'Razorpay keys are not configured.');
+
+        $res = $subs->checkPayment($payment, $gw, force: true, source: 'admin_check');
+
+        return [
+            'payment' => $payment->fresh('company:id,name,uid'),
+            'activated' => $res['activated'],
+            'note' => $res['note'],
+        ];
     }
 
     // --- Platform settings ---
