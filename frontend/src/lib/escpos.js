@@ -27,6 +27,25 @@ export const isPlain = (s) => !/[^\x20-\x7E\n]/.test(toAscii(s)) // eslint-disab
 import { qrRaster, upiLink } from './upiQr'
 const enc = new TextEncoder()
 
+const PAY_WAYS = { cash: 'Cash', upi: 'UPI', card: 'Card', wallet: 'Wallet' }
+/**
+ * What the Fast text bill says under TOTAL: [['PAID (Cash)', 200], ['PAID (UPI)', 52]] - one line per way of paying, so a bill paid
+ * in one way has one line - or [['UNPAID', null]] (as with the UPI QR: every bill that is not paid yet). Nothing on a cancelled bill.
+ */
+function paidLines(bill) {
+  if (bill.status === 'void' || bill.status === 'cancelled') return []
+  if (bill.status !== 'paid') return [['UNPAID', null]]
+  const sums = {}
+  ;(bill.payments || []).forEach((p) => { const way = String(p.method || '').toLowerCase(); sums[way] = (sums[way] || 0) + Number(p.amount || 0) })
+  const known = Object.keys(PAY_WAYS)
+  const order = [...known, ...Object.keys(sums).filter((w) => !known.includes(w))]
+  const lines = order.filter((w) => sums[w] > 0).map((w) => {
+    const label = PAY_WAYS[w] || w.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
+    return [label ? `PAID (${label})` : 'PAID', sums[w]]
+  })
+  return lines.length ? lines : [['PAID', bill.grand_total]]
+}
+
 export function buildReceipt({ bill, company, table, order_no, waiter, printer, customer_name }) {
   const wide = printer?.paper_width !== '58mm'
   const cols = wide ? 48 : 32
@@ -125,7 +144,15 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
   size(0)
   gap(5)
   dark() // line below TOTAL (it also separates the thank-you line)
-  // (no "Paid (cash)" line on the Fast text bill)
+  // PAID with how it was paid (one line per way: cash / UPI / ...), or UNPAID
+  const state = paidLines(bill)
+  if (state.length) {
+    gap(5)
+    bold(true)
+    state.forEach(([l, amount]) => (amount === null ? center(l) : two(l, money(amount))))
+    bold(false)
+    gap(3)
+  }
   const pay = upiLink(company, bill)
   if (pay) { // UPI payment QR for the exact amount (only on a bill that is not paid yet)
     gap(5)
