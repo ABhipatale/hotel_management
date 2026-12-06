@@ -12,8 +12,8 @@ const ESC = 0x1b
 const GS = 0x1d
 
 export const LABELS = {
-  en: { bill: 'Bill', date: 'Date', table: 'Table', staff: 'Staff', item: 'ITEM', qty: 'QTY', rate: 'RATE', amt: 'AMT', items: 'Items', totalQty: 'Qty', subtotal: 'Subtotal', discount: 'Discount', gst: 'GST', total: 'TOTAL', paid: 'Paid', cash: 'cash', upi: 'upi', scan: 'Scan to pay', thanks: 'Thank you! Visit again.', phone: 'Ph', gstin: 'GSTIN' },
-  mr: { bill: 'बिल क्र.', date: 'दिनांक', table: 'टेबल', staff: 'वेटर', item: 'वस्तू', qty: 'नग', rate: 'दर', amt: 'रक्कम', items: 'एकूण वस्तू', totalQty: 'एकूण नग', subtotal: 'उप-एकूण', discount: 'सूट', gst: 'जीएसटी', total: 'एकूण', paid: 'भरले', cash: 'रोख', upi: 'UPI', scan: 'पैसे भरण्यासाठी स्कॅन करा', thanks: 'धन्यवाद! पुन्हा भेट द्या.', phone: 'फोन', gstin: 'GSTIN' },
+  en: { bill: 'Bill', date: 'Date', table: 'Table', staff: 'Staff', item: 'ITEM', qty: 'QTY', rate: 'RATE', amt: 'AMT', items: 'Items', totalQty: 'Qty', subtotal: 'Subtotal', discount: 'Discount', gst: 'GST', total: 'TOTAL', paid: 'Paid', unpaid: 'UNPAID', cash: 'cash', upi: 'upi', scan: 'Scan to pay', thanks: 'Thank you! Visit again.', phone: 'Ph', gstin: 'GSTIN' },
+  mr: { bill: 'बिल क्र.', date: 'दिनांक', table: 'टेबल', staff: 'वेटर', item: 'वस्तू', qty: 'नग', rate: 'दर', amt: 'रक्कम', items: 'एकूण वस्तू', totalQty: 'एकूण नग', subtotal: 'उप-एकूण', discount: 'सूट', gst: 'जीएसटी', total: 'एकूण', paid: 'भरले', unpaid: 'न भरलेले', cash: 'रोख', upi: 'UPI', scan: 'पैसे भरण्यासाठी स्कॅन करा', thanks: 'धन्यवाद! पुन्हा भेट द्या.', phone: 'फोन', gstin: 'GSTIN' },
 }
 /** "Table: 5" for a table, "Parcel 2" for a parcel counter (Marathi: पार्सल 2). */
 export const tableLine = (L, lang, table) => (/^parcel\b/i.test(String(table)) ? `${lang === 'mr' ? 'पार्सल' : 'Parcel'} ${String(table).replace(/^parcel\s*/i, '')}` : `${L.table}: ${table}`)
@@ -249,8 +249,10 @@ export async function buildReceiptImage({ bill, company, table, order_no, waiter
   rule('double')
   pair(L.total, money(bill.grand_total), wide ? 34 : 30, true)
   rule('double')
-  if (bill.payments?.length) {
+  if (bill.status === 'paid' && bill.payments?.length) {
     bill.payments.forEach((p) => pair(`${L.paid} (${L[p.method] || p.method})`, money(p.amount)))
+  } else if (bill.status !== 'paid' && bill.status !== 'void' && bill.status !== 'cancelled') {
+    centered(L.unpaid, wide ? 34 : 30, true) // not paid yet
   }
 
   // ── UPI payment QR (exact amount; only on a bill that is not paid yet) ──
