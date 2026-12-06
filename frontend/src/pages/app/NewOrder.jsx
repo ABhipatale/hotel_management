@@ -9,6 +9,7 @@ import { useApi } from '../../lib/useApi'
 import { tableText, money } from '../../lib/format'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
+import { usePrintError } from '../../lib/usePrintError'
 import { useI18n } from '../../i18n'
 import { kotConnection, kotPrefs, printKot } from '../../lib/kotSlip'
 import { neverAskToPrint } from '../../lib/kotUnprinted'
@@ -26,6 +27,7 @@ export default function NewOrder() {
   const phoneSlot = useTopbarSlot('topbar-phone') // phones: the table chooser and the view buttons live in the top bar
   const nav = useNavigate()
   const toast = useToast()
+  const kotPrintError = usePrintError('kot') // kitchen slip printer error (+ Printer settings button for the owner)
   const { t, lang } = useI18n()
   const nm = (i) => dishNames(i, lang)
   const cn = (c) => catName(c, lang)
@@ -190,7 +192,7 @@ export default function NewOrder() {
     const printable = list.length > 0 && !!company?.kot_print
     if (printable && mode === 'auto' && kotConnection()) {
       list.reduce((p, k) => p.then(() => printKot(k, company, lang)).then(() => { api.post(`/kots/${k.id}/printed`).catch(() => {}) }), Promise.resolve())
-        .catch((e) => toast.error(e.message ? t(e.message) : t('Printing failed')))
+        .catch(kotPrintError)
     }
     const ask = printable && mode === 'ask' && !neverAskToPrint(company, user) ? list : [] // "KOT not printed" on: a waiter is never asked, the others are told
     if (!ask.length && !pay) return false
@@ -271,7 +273,7 @@ export default function NewOrder() {
         setAskKot((s) => s && { ...s, kots: s.kots.filter((x) => x.id !== k.id) }) // printed: a retry prints only what is left
       }
       if (!a.pay) closeAsk(a.to) // with "Take money?" the popup stays open for the money step
-    } catch (e) { toast.error(e.message ? t(e.message) : t('Printing failed')) } finally { setPrinting(false) } // stays open so you can retry or tap Not now
+    } catch (e) { kotPrintError(e) } finally { setPrinting(false) } // stays open so you can retry or tap Not now
   }
 
   // Parcel "Take money?": method 'cash' / 'upi' = the customer paid the whole bill (printed as paid, no QR);

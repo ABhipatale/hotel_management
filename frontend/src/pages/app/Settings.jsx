@@ -1,5 +1,6 @@
 import { kotPrefs } from '../../lib/kotSlip'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { validUpi } from '../../lib/upiQr'
 import { api, toFormData } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
@@ -28,8 +29,11 @@ export default function Settings() {
   const [icon, setIcon] = useState(null)
   const [removeIcon, setRemoveIcon] = useState(false)
   const [p, setP] = useState(null)
-  const [printerOpen, setPrinterOpen] = useState(false) // Settings -> Printer: the bill printer, bill language and kitchen printer live in one place
-  const [ptab, setPtab] = useState('bill')
+  // ?printer=bill|kot (the "Printer settings" button on a printer error) opens Settings -> Printer on that tab straight away
+  const [query, setQuery] = useSearchParams()
+  const [printerOpen, setPrinterOpen] = useState(() => ['bill', 'kot'].includes(query.get('printer'))) // Settings -> Printer: the bill printer, bill language and kitchen printer live in one place
+  const [ptab, setPtab] = useState(() => (query.get('printer') === 'kot' && shop?.kot_print ? 'kot' : 'bill'))
+  const closePrinter = () => { setPrinterOpen(false); if (query.get('printer')) setQuery({}, { replace: true }) }
   const [tk, setTk] = useState({ subject: '', message: '' })
 
   useEffect(() => { if (company) setF(company) }, [company])
@@ -124,7 +128,7 @@ export default function Settings() {
         </Card>
       </div>
 
-      <Modal open={printerOpen} onClose={() => setPrinterOpen(false)} title={t('Printer')} wide>
+      <Modal open={printerOpen} onClose={closePrinter} title={t('Printer')} wide>
         <Chips value={ptab} onChange={setPtab} items={[['bill', t('Bill printer')], ...(shop?.kot_print ? [['kot', t('Kitchen slip printer')]] : [])]} />
         {ptab === 'bill' && (
           <div>

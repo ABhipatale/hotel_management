@@ -10,6 +10,7 @@ import { useCounter } from '../context/CounterContext'
 import CounterSwitch from './CounterSwitch'
 import { useConfirm } from '../context/ConfirmContext'
 import { useToast } from '../context/ToastContext'
+import { usePrintError } from '../lib/usePrintError'
 import { useI18n } from '../i18n'
 import { tableText, dateKey, today } from '../lib/format'
 import { useOrderAlerts } from '../lib/orderAlerts'
@@ -90,6 +91,7 @@ export default function Layout() {
 
   // Kitchen tickets (only when KOT is on): tell the waiter / captain / owner the moment a dish is ready
   const toastKot = useToast()
+  const kotPrintError = usePrintError('kot')
   useKotReadyAlerts(!isSuperAdmin && !!company?.kot_enabled && company?.kot_screen !== false && (can('orders.create') || can('billing.manage')), (k) => toastKot.success(t('KOT #{n} is ready{where}', { n: k.number, where: k.table ? ` — ${tableText(t, k.table)}` : '' })), selected)
 
   // "KOT not printed" (platform admin switch, off by default): owner / counter manager / captains see a kitchen slip that a waiter's
@@ -105,7 +107,7 @@ export default function Layout() {
       unprinted.close(k.id)
       toastKot.success(r === 'printed' ? t('KOT #{n} printed', { n: k.number }) : t('Already printed or being cooked'))
     } catch (e) {
-      toastKot.error(e?.message ? t(e.message) : t('Printing failed'))
+      kotPrintError(e)
     } finally {
       setPrintingKot(null)
     }
