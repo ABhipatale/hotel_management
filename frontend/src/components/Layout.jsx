@@ -10,11 +10,14 @@ import { useCounter } from '../context/CounterContext'
 import CounterSwitch from './CounterSwitch'
 import { useConfirm } from '../context/ConfirmContext'
 import { useToast } from '../context/ToastContext'
-import { useT } from '../i18n'
+import { useI18n } from '../i18n'
 import { tableText, dateKey, today } from '../lib/format'
 import { useOrderAlerts } from '../lib/orderAlerts'
 import { useKotReadyAlerts } from '../lib/kotAlerts'
+import { canPrintForOthers, printUnprintedKot, useUnprintedKots } from '../lib/kotUnprinted'
+import { hasUnsent } from '../lib/unsaved'
 import OrderAlertBanner from './OrderAlertBanner'
+import KotUnprintedBar from './KotUnprintedBar'
 import OfflineBar from './OfflineBar'
 import LangSwitch from './LangSwitch'
 import { usePwaInstall } from '../lib/pwa'
@@ -60,7 +63,7 @@ function Logo({ company, isSuperAdmin, size = 'h-11 w-11' }) {
 
 export default function Layout() {
   const { user, company, can, isSuperAdmin, logout, subscription_expired, subscription } = useAuth()
-  const t = useT()
+  const { t, lang } = useI18n()
   const { multi, isOwner, selected } = useCounter()
   const [more, setMore] = useState(false)
   // Tablet / desktop: the left menu can be hidden for a wider page. Remembered on this device.
@@ -89,11 +92,36 @@ export default function Layout() {
   const toastKot = useToast()
   useKotReadyAlerts(!isSuperAdmin && !!company?.kot_enabled && company?.kot_screen !== false && (can('orders.create') || can('billing.manage')), (k) => toastKot.success(t('KOT #{n} is ready{where}', { n: k.number, where: k.table ? ` — ${tableText(t, k.table)}` : '' })), selected)
 
+  // "KOT not printed" (platform admin switch, off by default): owner / counter manager / captains see a kitchen slip that a waiter's
+  // phone did not print, and print it from here. No second ring for a slip that was part of an order that just rang as a new order
+  // (dishes added to it later do ring).
+  const unprinted = useUnprintedKots(!isSuperAdmin && canPrintForOthers(company, user), selected, (k) => alerts.ringCovered(k.order_id, k.age))
+  const [printingKot, setPrintingKot] = useState(null)
+  const printKotAlert = async (k) => {
+    if (printingKot) return
+    setPrintingKot(k.id)
+    try {
+      const r = await printUnprintedKot(k.id, company, lang)
+      unprinted.close(k.id)
+      toastKot.success(r === 'printed' ? t('KOT #{n} printed', { n: k.number }) : t('Already printed or being cooked'))
+    } catch (e) {
+      toastKot.error(e?.message ? t(e.message) : t('Printing failed'))
+    } finally {
+      setPrintingKot(null)
+    }
+  }
+
   const doLogout = async () => { await logout(); nav('/login') }
 
   // Install as an app (PWA): native prompt where the browser supports it, short instructions elsewhere (iPhone Safari…)
   const pwa = usePwaInstall()
   const ask = useConfirm()
+  // Tapping the "KOT not printed" alert opens that order on the Orders page (a paid one is under "All today"). On the New order
+  // screen it asks first when dishes were picked but not sent, because leaving the page drops them.
+  const openKotAlert = async (k) => {
+    if (hasUnsent() && !(await ask({ title: 'Leave this order?', message: 'The dishes you picked are not sent yet and will be lost.', confirmText: 'Leave', cancelText: 'Stay here', tone: 'warning' }))) return
+    nav('/app/orders', { state: { focusOrder: k.order_id, tab: ['paid', 'cancelled'].includes(k.order?.status) ? 'all' : 'open' } })
+  }
   const toast = useToast()
   const doInstall = async () => {
     const r = await pwa.install()
@@ -155,7 +183,7 @@ export default function Layout() {
   )
 
   return (
-    <div className="flex min-h-full">
+    <div className="flex min-h-full" style={unprinted.alerts.length ? { '--kotbar': '3rem' } : undefined}>
       <OrderAlertBanner banners={alerts.banners} onDismiss={alerts.dismiss} onOpen={(o) => { alerts.dismiss(o.id); alerts.clearUnseen(); nav('/app/orders') }} />
       {/* Desktop sidebar — Deep Teal */}
       <aside className={`sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-brand p-4 text-white ${side ? 'lg:flex' : ''}`}>
@@ -207,6 +235,7 @@ export default function Layout() {
             {showBell && BellBtn}
             <button onClick={() => setMore(true)} aria-label={t('Account menu')} className={side && !compactBar ? 'lg:hidden' : ''}><Avatar name={user?.name} className="!bg-ivory !text-brand !ring-0" /></button>
           </div>
+          <KotUnprintedBar kots={unprinted.alerts} onOpen={can('orders.view') ? openKotAlert : null} onPrint={printKotAlert} onClose={unprinted.close} printing={printingKot} />
         </header>
 
         {!isSuperAdmin && <OfflineBar />}

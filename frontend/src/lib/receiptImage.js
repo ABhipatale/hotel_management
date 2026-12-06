@@ -1,17 +1,19 @@
 // Receipt as a picture for thermal printers. Plain ESC/POS text cannot print Marathi (the printer has no Devanagari font),
 // so the bill is drawn on a canvas (the phone's own fonts shape the Devanagari correctly) and sent as ESC/POS raster bands.
-// Used when the app is in Marathi, or whenever the bill holds non-English text (e.g. a Marathi business name).
+// Used when the app is in Marathi, or whenever the bill holds non-English text (e.g. a Marathi business name). Only a customer's Marathi name
+// does not turn a Fast text bill into a picture: that one line is drawn on its own.
 
 import { BILL_AD, dateIST, timeIST } from './format'
 import { billStyle } from './billLang'
+import { isPlain } from './escpos'
 import { qrMatrix, upiLink } from './upiQr'
 
 const ESC = 0x1b
 const GS = 0x1d
 
 export const LABELS = {
-  en: { bill: 'Bill', date: 'Date', table: 'Table', staff: 'Staff', item: 'ITEM', qty: 'QTY', rate: 'RATE', amt: 'AMT', items: 'Items', totalQty: 'Qty', subtotal: 'Subtotal', discount: 'Discount', gst: 'GST', total: 'TOTAL', paid: 'Paid', cash: 'cash', upi: 'upi', scan: 'Scan to pay', thanks: 'Thank you! Visit again.', phone: 'Ph', gstin: 'GSTIN' },
-  mr: { bill: 'बिल क्र.', date: 'दिनांक', table: 'टेबल', staff: 'वेटर', item: 'वस्तू', qty: 'नग', rate: 'दर', amt: 'रक्कम', items: 'एकूण वस्तू', totalQty: 'एकूण नग', subtotal: 'उप-एकूण', discount: 'सूट', gst: 'जीएसटी', total: 'एकूण', paid: 'भरले', cash: 'रोख', upi: 'UPI', scan: 'पैसे भरण्यासाठी स्कॅन करा', thanks: 'धन्यवाद! पुन्हा भेट द्या.', phone: 'फोन', gstin: 'GSTIN' },
+  en: { bill: 'Bill', date: 'Date', table: 'Table', staff: 'Staff', item: 'ITEM', qty: 'QTY', rate: 'RATE', amt: 'AMT', items: 'Items', totalQty: 'Qty', subtotal: 'Subtotal', discount: 'Discount', gst: 'GST', total: 'TOTAL', paid: 'Paid', unpaid: 'UNPAID', cash: 'cash', upi: 'upi', scan: 'Scan to pay', thanks: 'Thank you! Visit again.', phone: 'Ph', gstin: 'GSTIN' },
+  mr: { bill: 'बिल क्र.', date: 'दिनांक', table: 'टेबल', staff: 'वेटर', item: 'वस्तू', qty: 'नग', rate: 'दर', amt: 'रक्कम', items: 'एकूण वस्तू', totalQty: 'एकूण नग', subtotal: 'उप-एकूण', discount: 'सूट', gst: 'जीएसटी', total: 'एकूण', paid: 'भरले', unpaid: 'न भरलेले', cash: 'रोख', upi: 'UPI', scan: 'पैसे भरण्यासाठी स्कॅन करा', thanks: 'धन्यवाद! पुन्हा भेट द्या.', phone: 'फोन', gstin: 'GSTIN' },
 }
 /** "Table: 5" for a table, "Parcel 2" for a parcel counter (Marathi: पार्सल 2). */
 export const tableLine = (L, lang, table) => (/^parcel\b/i.test(String(table)) ? `${lang === 'mr' ? 'पार्सल' : 'Parcel'} ${String(table).replace(/^parcel\s*/i, '')}` : `${L.table}: ${table}`)
@@ -32,9 +34,11 @@ export const receiptFooter = (company, lang) => {
 export function needsImage(data, lang) {
   if (lang === 'mr') return true
   if (billStyle.get() !== 'text') return true // English is drawn as a picture too: the same tight, aligned layout as Marathi (this device can choose fast plain text instead)
-  const { bill, company, table, waiter } = data
-  const all = [company.name, company.address, company.bill_header, company.bill_footer, company.phone, table, waiter, ...bill.items.map((i) => i.name)].join('')
-  return /[^\x20-\x7E\n]/.test(all) // eslint-disable-line no-control-regex
+  // every text the fast bill prints (the waiter's name is not on it; the customer's name is drawn on its own, see customerPicture).
+  // Curly quotes, long dashes, accents and ₹ have a plain twin: they stay fast text.
+  const { bill, company, table } = data
+  const all = [company.name, company.address, company.bill_header, company.bill_footer, company.phone, company.gst_number, bill.bill_no, table, ...bill.items.map((i) => i.name)]
+  return !all.every(isPlain)
 }
 
 const FONT = '"Noto Sans Devanagari","Mukta","Nirmala UI","Kohinoor Devanagari","Mangal","Noto Sans","Segoe UI",Arial,sans-serif'
@@ -50,6 +54,65 @@ async function loadFonts() {
       document.fonts.load('700 24px "Noto Sans"', 'Ag'),
     ])
   } catch { /* system fonts are used */ }
+}
+
+/**
+ * The customer's name on the Fast text bill when the printer has no letters for it (Marathi, Hindi, emoji): only THIS line is a small
+ * picture (about 1 KB for a usual name), so the rest of the bill stays fast text. null = a plain name, printed as text.
+ * Only the inked part is sent: the blank paper around it becomes a short feed, and the picture ends at its rightmost dot.
+ * @returns {Promise<number[] | null>} ESC/POS bytes for buildReceipt
+ */
+export async function customerPicture({ customer_name, printer }) {
+  if (!customer_name || isPlain(customer_name)) return null
+  try {
+    await Promise.race([loadFonts(), new Promise((r) => setTimeout(r, 1500))]) // a slow network must not hold up the bill: the device's own font is fine
+    const W = printer?.paper_width !== '58mm' ? 576 : 384
+    const px = 26 // about the height of the printer's own letters
+    const lh = 38
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    const font = `500 ${px}px ${FONT}`
+    ctx.font = font
+    const rows = []
+    let cur = ''
+    customerLine('en', customer_name).split(/\s+/).filter(Boolean).forEach((word) => {
+      const trial = cur ? `${cur} ${word}` : word
+      if (!cur || ctx.measureText(trial).width <= W) cur = trial
+      else { rows.push(cur); cur = word }
+    })
+    rows.push(cur)
+    canvas.width = W
+    canvas.height = rows.length * lh + px
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, W, canvas.height)
+    ctx.fillStyle = '#000'
+    ctx.font = font // setting the size above reset it
+    rows.forEach((r, i) => ctx.fillText(r, 0, i * lh + 36, W)) // a single word wider than the paper is squeezed to fit
+
+    const img = ctx.getImageData(0, 0, W, canvas.height).data
+    const bits = Array.from({ length: canvas.height }, (_, y) => Uint8Array.from({ length: W / 8 }, (__, bx) => {
+      let b = 0
+      for (let bit = 0; bit < 8; bit++) {
+        const p = (y * W + bx * 8 + bit) * 4
+        if ((img[p] * 299 + img[p + 1] * 587 + img[p + 2] * 114) / 1000 < 150) b |= 0x80 >> bit
+      }
+      return b
+    }))
+    const used = bits.map((row) => row.reduce((n, b, i) => (b ? i + 1 : n), 0))
+    const first = used.findIndex(Boolean)
+    if (first < 0) return null
+    let last = used.length - 1
+    while (!used[last]) last--
+    const w = Math.max(...used)
+    const out = [ESC, 0x4a, 3] // a little blank paper above it
+    for (let top = first; top <= last; top += 128) {
+      const h = Math.min(128, last + 1 - top)
+      out.push(GS, 0x76, 0x30, 0, w, 0, h, 0)
+      for (let y = top; y < top + h; y++) out.push(...bits[y].subarray(0, w))
+    }
+    out.push(ESC, 0x4a, 5) // and below it, before the dark line
+    return out
+  } catch { return null } // the bill must print whatever happens: the name is then plain text with "?", as before
 }
 
 /** @returns {Promise<Uint8Array>} ESC/POS bytes: raster bands + feed + cut */
@@ -186,8 +249,10 @@ export async function buildReceiptImage({ bill, company, table, order_no, waiter
   rule('double')
   pair(L.total, money(bill.grand_total), wide ? 34 : 30, true)
   rule('double')
-  if (bill.payments?.length) {
+  if (bill.status === 'paid' && bill.payments?.length) {
     bill.payments.forEach((p) => pair(`${L.paid} (${L[p.method] || p.method})`, money(p.amount)))
+  } else if (bill.status !== 'paid' && bill.status !== 'void' && bill.status !== 'cancelled') {
+    centered(L.unpaid, wide ? 34 : 30, true) // not paid yet
   }
 
   // ── UPI payment QR (exact amount; only on a bill that is not paid yet) ──

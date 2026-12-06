@@ -15,7 +15,7 @@ export const devicePaper = {
 }
 
 // How an ENGLISH bill is sent to a thermal printer on THIS device: 'picture' (neat layout, slower) or 'text' (the printer's own letters: fastest).
-// Marathi and any bill with non-English letters is always a picture.
+// Marathi and any bill with non-English letters is always a picture (except a customer's name: on a fast bill only that line is a picture).
 export const billStyle = {
   get: () => { try { return localStorage.getItem('hms.billstyle') === 'text' ? 'text' : 'picture' } catch { return 'picture' } },
   set: (v) => { try { localStorage.setItem('hms.billstyle', v === 'text' ? 'text' : 'picture') } catch { /* private mode */ } },

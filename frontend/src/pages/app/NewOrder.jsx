@@ -11,6 +11,8 @@ import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
 import { useI18n } from '../../i18n'
 import { kotConnection, kotPrefs, printKot } from '../../lib/kotSlip'
+import { neverAskToPrint } from '../../lib/kotUnprinted'
+import { setUnsent } from '../../lib/unsaved'
 import { newRef, outbox } from '../../lib/outbox'
 import { buildLocalBill, offlineNumber } from '../../lib/localBill'
 import Receipt from '../../components/Receipt'
@@ -114,7 +116,12 @@ export default function NewOrder() {
   const changed = !base || lines.some((l) => l.quantity !== base[l.key]?.quantity) || Object.keys(base).some((k) => !cart[k])
   const isRunning = !!running && !editParam // a busy table's order, opened from Tables (not from Orders → Edit)
   const waitRun = !!tableId && !editParam && loadingRun // looking up whether this table has a running order
+  // dishes picked / changed here that were not sent yet (not while the popup after sending is open): the layout asks before its alert bar leaves this page
+  const unsent = !askKot && (editId && base ? changed : lines.length > 0)
+  useEffect(() => { setUnsent(unsent); return () => setUnsent(false) }, [unsent])
   const canSaveBill = isRunning && !editing?.bill && can('billing.manage')
+  // a busy table that already has an unpaid bill and nothing changed here: there is nothing to save, so the button takes the money
+  const canCollect = isRunning && !!editing?.bill && editing.bill.status !== 'paid' && can('billing.manage') && !changed && !notes.trim()
   // Parcel "Take money?" (an option the platform admin switches on): a parcel order sent to the kitchen asks the counter at once
   // whether the customer paid. Only for logins that can bill; everybody else, and every other order, keeps the kitchen-slip popup as before.
   const chosenTable = tableId ? (tables || []).find((x) => String(x.id) === String(tableId)) : null
@@ -185,7 +192,7 @@ export default function NewOrder() {
       list.reduce((p, k) => p.then(() => printKot(k, company, lang)).then(() => { api.post(`/kots/${k.id}/printed`).catch(() => {}) }), Promise.resolve())
         .catch((e) => toast.error(e.message ? t(e.message) : t('Printing failed')))
     }
-    const ask = printable && mode === 'ask' ? list : []
+    const ask = printable && mode === 'ask' && !neverAskToPrint(company, user) ? list : [] // "KOT not printed" on: a waiter is never asked, the others are told
     if (!ask.length && !pay) return false
     setAskKot({ kots: ask, sent: list.map((k) => k.number), to, title, pay })
     return true
@@ -351,7 +358,9 @@ export default function NewOrder() {
           <>
             {editing?.bill && <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">{t('This order already has a bill. It will be updated with your changes (same bill number).')}</p>}
             <div className={`grid gap-2 ${canSaveBill ? 'grid-cols-2' : ''}`}>
-              <Button variant="accent" size="lg" className="w-full" disabled={!lines.length || !!busy || (isRunning && !changed && !notes.trim())} loading={busy === 'order'} onClick={() => submit(false)}>{t('Save changes')}</Button>
+              {canCollect
+                ? <Button variant="accent" size="lg" className="w-full" onClick={() => nav(`/app/billing?pay=${editing.bill.id}&from=new`)}>{t('Collect {amount}', { amount: money(editing.bill.grand_total) })}</Button>
+                : <Button variant="accent" size="lg" className="w-full" disabled={!lines.length || !!busy || (isRunning && !changed && !notes.trim())} loading={busy === 'order'} onClick={() => submit(false)}>{t('Save changes')}</Button>}
               {canSaveBill && <Button variant="secondary" size="lg" disabled={!lines.length || !!busy} loading={busy === 'bill'} onClick={() => submit(true)}>{t('Save & bill')}</Button>}
             </div>
           </>
@@ -502,15 +511,15 @@ export default function NewOrder() {
                   </div>
                   <div className="p-2.5">
                     {/* Marathi name first, English underneath (a dish with no Marathi name shows just English); both lines keep their height so every card is the same size */}
-                    <div className="flex items-center gap-1.5">{dot}<span className="truncate text-[15px] font-bold leading-snug">{i.name_mr || i.name}</span></div>
-                    <div className="min-h-4 truncate pl-4 text-xs leading-4 text-muted">{i.name_mr ? i.name : ''}</div>
+                    <div className="flex items-center gap-1.5">{dot}<span className="truncate text-[15px] font-bold leading-snug">{nm(i).main}</span></div>
+                    <div className="min-h-4 truncate pl-4 text-xs leading-4 text-muted">{nm(i).sub || ''}</div>
                     <div className="mt-2 flex min-h-8 flex-wrap items-center justify-between gap-x-1.5 gap-y-1.5"><span className="text-[15px] font-extrabold text-brand">{price}</span><span className="ml-auto">{stepper || addBtn}</span></div>
                   </div>
                 </div>
               ) : (
                 <div key={i.id} role="button" tabIndex={0} onClick={() => tapItem(i)} className={`flex h-[4.5rem] items-center gap-3 overflow-hidden rounded-2xl border bg-white text-left shadow-card transition active:scale-[.98] ${i.image_url && showImg ? 'pl-0 pr-4' : 'px-4'} ${n ? 'border-brand ring-2 ring-brand/20' : 'border-line/70'}`}>
                   {i.image_url && showImg ? <Img src={i.image_url} thumb className="h-full w-[4.5rem] shrink-0 object-cover" /> : dot}
-                  <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5">{i.code != null && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-md bg-brand px-1 text-[10px] font-extrabold leading-none text-white">{i.code}</span>}{i.image_url && showImg && dot}<span className="truncate text-[15px] font-semibold">{nm(i).main}</span></div>{i.name_mr && <div className="-mt-0.5 truncate text-xs text-muted">{i.name_mr}</div>}<div className="text-sm font-semibold text-brand">{price}</div></div>
+                  <div className="min-w-0 flex-1"><div className="flex items-center gap-1.5">{i.code != null && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-md bg-brand px-1 text-[10px] font-extrabold leading-none text-white">{i.code}</span>}{i.image_url && showImg && dot}<span className="truncate text-[15px] font-semibold">{nm(i).main}</span></div>{nm(i).sub && <div className="-mt-0.5 truncate text-xs text-muted">{nm(i).sub}</div>}<div className="text-sm font-semibold text-brand">{price}</div></div>
                   {stepper || <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand"><Plus className="h-5 w-5" /></span>}
                 </div>
               )
@@ -519,7 +528,7 @@ export default function NewOrder() {
           )}
           {!list.length && <p className="py-10 text-center text-sm text-muted">{t('No dishes found')}</p>}
         </div>
-        <div className="hidden lg:block"><div className="sticky top-[4.25rem] h-[calc(100vh-5rem)] rounded-2xl border border-line bg-white p-4 shadow-card">{Cart}</div></div>
+        <div className="hidden lg:block"><div className="sticky top-[calc(4.25rem+var(--kotbar,0px))] h-[calc(100vh-5rem-var(--kotbar,0px))] rounded-2xl border border-line bg-white p-4 shadow-card">{Cart}</div></div>
       </div>
 
       {count > 0 && (

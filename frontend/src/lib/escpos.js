@@ -46,12 +46,13 @@ function paidLines(bill) {
   return lines.length ? lines : [['PAID', bill.grand_total]]
 }
 
-export function buildReceipt({ bill, company, table, order_no, waiter, printer, customer_name }) {
+/** `customerPic` = the customer's name already drawn as a small picture (lib/receiptImage customerPicture), or null when it prints as plain text. */
+export function buildReceipt({ bill, company, table, order_no, waiter, printer, customer_name }, customerPic = null) {
   const wide = printer?.paper_width !== '58mm'
   const cols = wide ? 48 : 32
   const out = []
   const push = (...b) => out.push(...b)
-  const text = (s) => out.push(...enc.encode(String(s).replace(/[^\x20-\x7E\n]/g, '?')))
+  const text = (s) => out.push(...enc.encode(toAscii(s).replace(/[^\x20-\x7E\n]/g, '?')))
   const line = (s = '') => text(s + '\n')
   // Rules: a line of "_" letters. It sits at the bottom of its row, so it touches the line above with no gap. (Some printers print "-" and "="
   // as blank, and underlined blanks as nothing, so "_" is the one that works everywhere.) '=' is the same line in bold = a heavier rule.
@@ -72,7 +73,7 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
   const two = (l, r) => line(String(l).slice(0, cols - String(r).length - 1).padEnd(cols - String(r).length) + r)
   const money = (n) => Number(n).toFixed(2)
   const center = (s) => { push(ESC, 0x61, 1); line(s); push(ESC, 0x61, 0) }
-  const wrap = (s, w) => { const o = []; let cur = ''; String(s).split(/\s+/).forEach((word) => { while (word.length > w) { if (cur) { o.push(cur); cur = '' } o.push(word.slice(0, w)); word = word.slice(w) } if (!cur) cur = word; else if ((cur + ' ' + word).length <= w) cur += ' ' + word; else { o.push(cur); cur = word } }); if (cur) o.push(cur); return o }
+  const wrap = (s, w) => { const o = []; let cur = ''; toAscii(s).split(/\s+/).forEach((word) => { while (word.length > w) { if (cur) { o.push(cur); cur = '' } o.push(word.slice(0, w)); word = word.slice(w) } if (!cur) cur = word; else if ((cur + ' ' + word).length <= w) cur += ' ' + word; else { o.push(cur); cur = word } }); if (cur) o.push(cur); return o }
   const bold = (on) => push(ESC, 0x45, on ? 1 : 0)
   const size = (n) => push(GS, 0x21, n) // 0x00 normal, 0x01 tall, 0x11 tall + wide
 
@@ -106,8 +107,9 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
   if (wide) det.push(twoS(`Bill: ${bill.bill_no}`, when))
   else { det.push(`Bill: ${bill.bill_no}`); det.push(when) }
   if (table) det.push(/^parcel\b/i.test(String(table)) ? String(table) : `Table: ${table}`) // the waiter's name is not printed on the bill
-  if (customer_name) det.push(`Customer: ${customer_name}`)
+  if (customer_name && !customerPic) det.push(`Customer: ${customer_name}`)
   det.forEach((t) => line(t))
+  if (customerPic) out.push(...customerPic)
   dark() // dark line above the ITEM / QTY / AMT heading
   gap(4)
 
@@ -126,7 +128,7 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
     qty += Number(i.quantity)
     const rows = wrap(i.name, wN)
     const amt = money(i.price * i.quantity - i.discount + Number(i.tax))
-    line(rows[0].padEnd(wN + 1) + num(i.quantity, wQ) + (wide ? num(money(i.price), wR) : '') + num(amt, wA))
+    line((rows[0] || '').padEnd(wN + 1) + num(i.quantity, wQ) + (wide ? num(money(i.price), wR) : '') + num(amt, wA))
     rows.slice(1).forEach((r) => line('  ' + r))
   })
 
@@ -297,6 +299,7 @@ const dropLink = (device) => { const l = links.get(device.id); if (l) clearTimeo
 export async function printBluetooth(bytes, { delay = 0, chunk = 100, settle = 1200, job = 'bill', ack = false } = {}) {
   const send = async (device) => {
     const link = links.get(device.id)
+    if (link) clearTimeout(link.timer) // the idle timer of the last print must not cut the link in the middle of this one (= half a slip, then a full slip)
     let w = link && device.gatt.connected ? link.char : null
     if (!w) {
       const server = device.gatt.connected ? device.gatt : await device.gatt.connect()
