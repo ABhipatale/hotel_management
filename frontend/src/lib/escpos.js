@@ -162,8 +162,8 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
     bold(true)
     line(`Scan to pay Rs ${money(bill.grand_total)}`)
     bold(false)
-    push(ESC, 0x61, 0)
     out.push(...qrRaster(pay, wide ? 576 : 384))
+    push(ESC, 0x61, 0)
     gap(3)
   }
 

@@ -48,10 +48,12 @@ export default function Receipt({ data: hotelData, phone, autoPrint = false }) {
       const picture = needsImage(data, rl)
       const namePic = picture ? null : await customerPicture(data) // fast bill, Marathi customer name: only that line is a picture
       const bytes = picture ? await buildReceiptImage(data, rl) : buildReceipt(data, namePic)
-      const hasQr = !!upiLink(company, bill) // a QR is a dense block of dots: send it in smaller pieces with longer pauses
-      // a picture bill is a lot of data: bigger pieces and shorter pauses keep it quick (same pacing as the kitchen slip)
-      // a fast bill with a name picture is paced like a fast kitchen slip with Marathi dishes
-      conn === 'usb' ? await printUsb(bytes, { delay: hasQr ? 8 : picture || namePic ? 4 : 0 }) : await printBluetooth(bytes, hasQr ? { delay: 6, chunk: 100, settle: 1500, ack: true } : picture ? { delay: 4, chunk: 200, settle: 1200, ack: true } : namePic ? { delay: 5, chunk: 160, settle: 700 } : { delay: 0 })
+      const hasQr = !!upiLink(company, bill)
+      // Picture bills and cropped QRs use 200-byte acked chunks over Bluetooth; USB keeps the slower QR pause for cheap buffers.
+      // A fast bill with a name picture is paced like a fast kitchen slip with Marathi dishes.
+      conn === 'usb'
+        ? await printUsb(bytes, { delay: hasQr ? 8 : picture || namePic ? 4 : 0 })
+        : await printBluetooth(bytes, hasQr || picture ? { delay: 4, chunk: 200, settle: 1200, ack: true } : namePic ? { delay: 5, chunk: 160, settle: 700 } : { delay: 0 })
       toast.success(t('Sent to printer'))
     } catch (e) {
       // Never open the system print dialog behind the user's back: show why it failed instead.
