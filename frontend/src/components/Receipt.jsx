@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { upiLink } from '../lib/upiQr'
 import { MessageCircle, Printer } from 'lucide-react'
-import { buildReceipt, printBluetooth, printUsb, savedPrinter } from '../lib/escpos'
+import { buildReceipt, pairPrinter, printBluetooth, printUsb, savedPrinter } from '../lib/escpos'
+import { usePrintError } from '../lib/usePrintError'
 import { buildReceiptImage, customerLine, customerPicture, needsImage, receiptFooter, receiptLabels, receiptName, tableLine } from '../lib/receiptImage'
 import { billLang, devicePaper } from '../lib/billLang'
 import { BILL_AD, dateIST, timeIST } from '../lib/format'
@@ -20,6 +21,7 @@ const m = (n) => Number(n).toFixed(2)
  */
 export default function Receipt({ data: hotelData, phone, autoPrint = false }) {
   const toast = useToast()
+  const printError = usePrintError('bill')
   const { t, lang } = useI18n()
   const { hasFeature, company: shop } = useAuth()
   // this device's own paper width (if set) wins over the hotel-wide printer setting
@@ -45,17 +47,22 @@ export default function Receipt({ data: hotelData, phone, autoPrint = false }) {
   const print = async () => {
     if (!canEscpos) { window.print(); return }
     try {
+      // No Bluetooth printer chosen on this device yet: open the chooser FIRST, while the tap still counts (the browser only shows it
+      // right after a tap, and building a picture bill takes a moment), then build the bill and connect.
+      if (conn === 'bluetooth' && !savedPrinter('bluetooth')) await pairPrinter('bluetooth')
       const picture = needsImage(data, rl)
       const namePic = picture ? null : await customerPicture(data) // fast bill, Marathi customer name: only that line is a picture
       const bytes = picture ? await buildReceiptImage(data, rl) : buildReceipt(data, namePic)
-      const hasQr = !!upiLink(company, bill) // a QR is a dense block of dots: send it in smaller pieces with longer pauses
-      // a picture bill is a lot of data: bigger pieces and shorter pauses keep it quick (same pacing as the kitchen slip)
-      // a fast bill with a name picture is paced like a fast kitchen slip with Marathi dishes
-      conn === 'usb' ? await printUsb(bytes, { delay: hasQr ? 8 : picture || namePic ? 4 : 0 }) : await printBluetooth(bytes, hasQr ? { delay: 6, chunk: 100, settle: 1500, ack: true } : picture ? { delay: 4, chunk: 200, settle: 1200, ack: true } : namePic ? { delay: 5, chunk: 160, settle: 700 } : { delay: 0 })
+      const hasQr = !!upiLink(company, bill)
+      // Picture bills and cropped QRs use 200-byte acked chunks over Bluetooth; USB keeps the slower QR pause for cheap buffers.
+      // A fast bill with a name picture is paced like a fast kitchen slip with Marathi dishes.
+      conn === 'usb'
+        ? await printUsb(bytes, { delay: hasQr ? 8 : picture || namePic ? 4 : 0 })
+        : await printBluetooth(bytes, hasQr || picture ? { delay: 4, chunk: 200, settle: 1200, ack: true } : namePic ? { delay: 5, chunk: 160, settle: 700 } : { delay: 0 })
       toast.success(t('Sent to printer'))
     } catch (e) {
-      // Never open the system print dialog behind the user's back: show why it failed instead.
-      toast.error(e.message ? t(e.message) : t('Printing failed'))
+      // Never open the system print dialog behind the user's back: show why it failed instead (+ a Printer settings button for the owner).
+      printError(e)
     }
   }
 

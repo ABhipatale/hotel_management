@@ -17,14 +17,16 @@ const SuccessIcon = () => (
 export function ToastProvider({ children }) {
   const tr = useT()
   const [items, setItems] = useState([])
-  const push = useCallback((kind, text) => {
+  const drop = useCallback((id) => setItems((i) => i.filter((x) => x.id !== id)), [])
+  // action (optional): { label, onClick } = a small button inside the toast (e.g. "Printer settings" on a printer error); such a toast stays a bit longer
+  const push = useCallback((kind, text, action = null) => {
     const id = Math.random().toString(36).slice(2)
-    setItems((i) => [...i.slice(-2), { id, kind, text }])
-    setTimeout(() => setItems((i) => i.filter((x) => x.id !== id)), 3800)
-  }, [])
+    setItems((i) => [...i.slice(-2), { id, kind, text, action }])
+    setTimeout(() => drop(id), action ? 7000 : 3800)
+  }, [drop])
   const api = {
     success: (t) => push('ok', t),
-    error: (e) => push('err', typeof e === 'string' ? e : errMsg(e)),
+    error: (e, opts) => push('err', typeof e === 'string' ? e : errMsg(e), opts?.action || null),
   }
   return (
     <ToastCtx.Provider value={api}>
@@ -34,6 +36,7 @@ export function ToastProvider({ children }) {
           <div key={t.id} role="status" className="animate-toast pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-2xl bg-ink/95 px-3.5 py-3 text-sm font-medium text-white shadow-float ring-1 ring-white/10 backdrop-blur">
             {t.kind === 'ok' ? <SuccessIcon /> : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-rose-500/20"><AlertCircle className="h-5 w-5 text-rose-400" /></span>}
             <span className="min-w-0 flex-1 leading-snug">{tr(t.text)}</span>
+            {t.action && <button type="button" onClick={() => { drop(t.id); t.action.onClick() }} className="min-h-9 shrink-0 rounded-xl bg-white/15 px-3 text-xs font-bold text-white ring-1 ring-white/20 transition hover:bg-white/25 active:scale-95">{t.action.label}</button>}
           </div>
         ))}
       </div>

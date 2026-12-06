@@ -162,8 +162,8 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
     bold(true)
     line(`Scan to pay Rs ${money(bill.grand_total)}`)
     bold(false)
-    push(ESC, 0x61, 0)
     out.push(...qrRaster(pay, wide ? 576 : 384))
+    push(ESC, 0x61, 0)
     gap(3)
   }
 
@@ -297,6 +297,7 @@ const dropLink = (device) => { const l = links.get(device.id); if (l) clearTimeo
 // ack: each piece is written WITH a reply (the printer confirms it before the next one is sent). Slower, but the printer can never be flooded,
 // so a long or dense picture bill does not stop half way. A failed piece is retried a few times.
 export async function printBluetooth(bytes, { delay = 0, chunk = 100, settle = 1200, job = 'bill', ack = false } = {}) {
+  let wrote = false // set once the first piece reached the printer: after that a retry would print the start of the bill twice
   const send = async (device) => {
     const link = links.get(device.id)
     if (link) clearTimeout(link.timer) // the idle timer of the last print must not cut the link in the middle of this one (= half a slip, then a full slip)
@@ -315,7 +316,7 @@ export async function printBluetooth(bytes, { delay = 0, chunk = 100, settle = 1
     const put = (c) => (ack && w.properties.write && w.writeValueWithResponse ? w.writeValueWithResponse(c) : w.properties.writeWithoutResponse ? w.writeValueWithoutResponse(c) : w.writeValue(c))
     await chunked(async (c) => {
       for (let tryNo = 1; ; tryNo++) {
-        try { await put(c); return } catch (err) { if (!ack || tryNo >= 4) throw err; await sleep(120 * tryNo) }
+        try { await put(c); wrote = true; return } catch (err) { if (!ack || tryNo >= 4) throw err; await sleep(120 * tryNo) }
       }
     }, bytes, chunk, delay)
     if (delay) await sleep(settle) // let the printer finish its buffer
@@ -325,11 +326,18 @@ export async function printBluetooth(bytes, { delay = 0, chunk = 100, settle = 1
   try {
     const device = await btDevice(false, job)
     await inLane(`bt:${device.id}`, async () => {
-      try {
-        await send(device)
-      } catch (e) {
-        // A dropped connection: reconnect the SAME remembered printer once; never re-open the chooser
-        if (e?.name === 'NetworkError' || links.has(device.id)) { dropLink(device); await send(device) } else throw e
+      // A dropped connection: reconnect the SAME remembered printer; never re-open the chooser.
+      // A kept link that went stale is retried at once. A printer that cannot be reached yet (typical right after it was picked
+      // in the browser's chooser, or just switched on) gets two more tries after a short wait, but only while nothing was
+      // printed yet: once part of the bill came out, it is retried once at most, as before.
+      for (let attempt = 0; ; attempt++) {
+        const stale = links.has(device.id)
+        try { await send(device); return } catch (e) {
+          const retry = (e?.name === 'NetworkError' || stale) && (attempt === 0 || (!wrote && attempt < 2))
+          if (!retry) throw e
+          dropLink(device)
+          if (!(stale && attempt === 0)) await sleep(attempt === 0 ? 600 : 1200)
+        }
       }
     })
   } catch (e) { throw friendly(e) }
