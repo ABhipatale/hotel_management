@@ -3,7 +3,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { upiLink } from '../lib/upiQr'
 import { MessageCircle, Printer } from 'lucide-react'
 import { buildReceipt, printBluetooth, printUsb, savedPrinter } from '../lib/escpos'
-import { buildReceiptImage, customerLine, needsImage, receiptFooter, receiptLabels, receiptName, tableLine } from '../lib/receiptImage'
+import { buildReceiptImage, customerLine, customerPicture, needsImage, receiptFooter, receiptLabels, receiptName, tableLine } from '../lib/receiptImage'
 import { billLang, devicePaper } from '../lib/billLang'
 import { BILL_AD, dateIST, timeIST } from '../lib/format'
 import { useToast } from '../context/ToastContext'
@@ -16,7 +16,7 @@ const m = (n) => Number(n).toFixed(2)
 /**
  * Company-branded receipt. Width follows this company's saved printer setting (58mm / 80mm).
  * In Marathi (or when the bill holds non-English text) the thermal receipt is sent as a picture, because a plain
- * ESC/POS printer cannot print Devanagari; English bills stay as fast, crisp text.
+ * ESC/POS printer cannot print Devanagari; English bills stay as fast, crisp text (a Marathi customer name is then one small picture line).
  */
 export default function Receipt({ data: hotelData, phone, autoPrint = false }) {
   const toast = useToast()
@@ -46,10 +46,12 @@ export default function Receipt({ data: hotelData, phone, autoPrint = false }) {
     if (!canEscpos) { window.print(); return }
     try {
       const picture = needsImage(data, rl)
-      const bytes = picture ? await buildReceiptImage(data, rl) : buildReceipt(data)
+      const namePic = picture ? null : await customerPicture(data) // fast bill, Marathi customer name: only that line is a picture
+      const bytes = picture ? await buildReceiptImage(data, rl) : buildReceipt(data, namePic)
       const hasQr = !!upiLink(company, bill) // a QR is a dense block of dots: send it in smaller pieces with longer pauses
       // a picture bill is a lot of data: bigger pieces and shorter pauses keep it quick (same pacing as the kitchen slip)
-      conn === 'usb' ? await printUsb(bytes, { delay: hasQr ? 8 : picture ? 4 : 0 }) : await printBluetooth(bytes, hasQr ? { delay: 6, chunk: 100, settle: 1500, ack: true } : picture ? { delay: 4, chunk: 200, settle: 1200, ack: true } : { delay: 0 })
+      // a fast bill with a name picture is paced like a fast kitchen slip with Marathi dishes
+      conn === 'usb' ? await printUsb(bytes, { delay: hasQr ? 8 : picture || namePic ? 4 : 0 }) : await printBluetooth(bytes, hasQr ? { delay: 6, chunk: 100, settle: 1500, ack: true } : picture ? { delay: 4, chunk: 200, settle: 1200, ack: true } : namePic ? { delay: 5, chunk: 160, settle: 700 } : { delay: 0 })
       toast.success(t('Sent to printer'))
     } catch (e) {
       // Never open the system print dialog behind the user's back: show why it failed instead.

@@ -29,7 +29,7 @@ class KotController extends Controller
 
     private function base(Request $r)
     {
-        return $this->scoped($r)->with('items', 'order:id,order_no,table_id,type,notes,waiter_id', 'order.table:id,number,section', 'sender:id,name,role');
+        return $this->scoped($r)->with('items', 'order:id,order_no,table_id,type,status,notes,waiter_id', 'order.table:id,number,section', 'sender:id,name,role');
     }
 
     /** Kitchen board: every ticket still in progress plus what was finished in the last hour. `done=1` lists today's finished ones. */
@@ -90,11 +90,43 @@ class KotController extends Controller
         return app(KotService::class)->setStatus($kot, $d['status'])->load('order.table:id,number,section');
     }
 
+    /**
+     * "KOT not printed" (company switch `kot_unprinted_alert`, see KotService::unprintedAlert), for the owner and counter manager: kitchen slips of the last few hours
+     * that nobody printed and the kitchen has not started, sent by someone else (whoever chose not to print is not reminded of their
+     * own). Full tickets, so this device can print them as they are. `age` = seconds since the ticket was made: the app waits a
+     * little before alerting, so the sender's own printer gets the first chance. An empty list while the switch is off.
+     * `id`: just that ticket, whoever sent it and however old, if it is still waiting to be printed (checked right before printing,
+     * so a slip a colleague printed a moment ago is not printed twice).
+     */
+    public function unprinted(Request $r)
+    {
+        // only the owner and the counter manager are told (waiters and captains never see these alerts)
+        if (! KotService::unprintedAlert() || in_array($r->user()->role, ['waiter', 'captain'], true)) {
+            return ['kots' => []];
+        }
+        $r->validate(['id' => 'nullable|integer|min:1']);
+        $me = $r->user()->id;
+        $now = now();
+        $kots = $this->base($r)
+            ->whereNull('printed_at')
+            ->where('status', 'new')
+            ->when($r->filled('id'), fn ($q) => $q->whereKey((int) $r->query('id')), fn ($q) => $q
+                ->where('kot_date', BizTime::today())
+                ->where('created_at', '>=', $now->copy()->subHours(3))
+                ->where(fn ($w) => $w->whereNull('sent_by')->orWhere('sent_by', '!=', $me)))
+            ->orderByDesc('id')->limit(20)->get()->sortBy('id') // the newest 20 (a new slip is always announced), oldest first
+            ->each(fn (Kot $k) => $k->setAttribute('age', max(0, $now->getTimestamp() - $k->created_at->getTimestamp())));
+
+        return ['kots' => KotService::withMarathiNames($kots)->values()];
+    }
+
     /** Remember that a slip was printed (so the screen can show it). */
     public function printed(Request $r, int $id)
     {
         $this->guard(false);
-        $this->scoped($r)->findOrFail($id)->update(['printed_at' => now()]);
+        $kot = $this->scoped($r)->findOrFail($id);
+        $kot->update(['printed_at' => now()]);
+        app(KotService::class)->closePrinted($kot);
 
         return ['ok' => true];
     }

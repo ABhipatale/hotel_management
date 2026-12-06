@@ -24,8 +24,15 @@ class BillingController extends Controller
         $q = Bill::with('order:id,order_no,table_id,type', 'order.table:id,number', 'payments:id,bill_id,method,amount')
             ->withSum('items as item_discount', 'discount')
             ->when($this->branchScope($r), fn ($q, $b) => $q->where('branch_id', $b));
+        // A waiter sees the bills of their own orders, the bills they made or took the money for, and every UNPAID bill of a table:
+        // whoever serves a table can finish it, like the open orders on the Orders page (they could make such a bill but not collect it).
         if ($r->user()->role === 'waiter') {
-            $q->whereHas('order', fn ($o) => $o->where('waiter_id', $r->user()->id));
+            $me = $r->user()->id;
+            $q->where(fn ($w) => $w
+                ->whereHas('order', fn ($o) => $o->where('waiter_id', $me))
+                ->orWhere('created_by', $me)
+                ->orWhereHas('payments', fn ($p) => $p->where('received_by', $me))
+                ->orWhere(fn ($u) => $u->where('status', 'unpaid')->whereHas('order', fn ($o) => $o->whereNotNull('table_id'))));
         }
         if ($s = $r->query('status')) {
             $q->where('status', $s);
