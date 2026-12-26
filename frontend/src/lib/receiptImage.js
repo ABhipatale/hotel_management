@@ -7,6 +7,7 @@ import { BILL_AD, dateIST, timeIST } from './format'
 import { billStyle } from './billLang'
 import { isPlain } from './escpos'
 import { qrMatrix, upiLink } from './upiQr'
+import { reviewInvite } from './reviewQr'
 
 const ESC = 0x1b
 const GS = 0x1d
@@ -128,7 +129,7 @@ export async function buildReceiptImage({ bill, company, table, order_no, waiter
 
   const canvas = document.createElement('canvas')
   canvas.width = W
-  canvas.height = 900 + bill.items.length * lh * 3 + (upiLink(company, bill) ? 400 : 0)
+  canvas.height = 900 + bill.items.length * lh * 3 + (upiLink(company, bill) || reviewInvite(company, bill, lang) ? 400 : 0)
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   ctx.fillStyle = '#fff'
   ctx.fillRect(0, 0, W, canvas.height)
@@ -256,18 +257,29 @@ export async function buildReceiptImage({ bill, company, table, order_no, waiter
   }
 
   // ── UPI payment QR (exact amount; only on a bill that is not paid yet) ──
-  const pay = upiLink(company, bill)
-  if (pay) {
-    y += 8
-    centered(`${L.scan} ₹${money(bill.grand_total)}`, base, true)
-    const m = qrMatrix(pay)
-    const px = Math.max(2, Math.floor(Math.min(wide ? 210 : 190, W - 16) / (m.length + 8)))
+  const drawQr = (text, dots) => {
+    const m = qrMatrix(text)
+    const px = Math.max(2, Math.floor(Math.min(dots, W - 16) / (m.length + 8)))
     const side = (m.length + 8) * px
     const x0 = Math.floor((W - side) / 2)
     y += 6
     ctx.fillStyle = '#000'
     m.forEach((row, r) => row.forEach((dark, c) => { if (dark) ctx.fillRect(x0 + (c + 4) * px, y + (r + 4) * px, px, px) }))
     y += side
+  }
+  const pay = upiLink(company, bill)
+  if (pay) {
+    y += 8
+    centered(`${L.scan} ₹${money(bill.grand_total)}`, base, true)
+    drawQr(pay, wide ? 210 : 190)
+  }
+
+  // ── Google review QR (business setting; never next to a payment QR) ──
+  const invite = reviewInvite(company, bill, lang)
+  if (invite) {
+    y += 8
+    centered(invite.text, base - 3)
+    drawQr(invite.url, 190)
   }
 
   // ── footer ──

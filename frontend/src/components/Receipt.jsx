@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import { upiLink } from '../lib/upiQr'
+import { reviewInvite } from '../lib/reviewQr'
 import { MessageCircle, Printer } from 'lucide-react'
 import { buildReceipt, printBluetooth, printUsb, savedPrinter } from '../lib/escpos'
 import { buildReceiptImage, customerLine, customerPicture, needsImage, receiptFooter, receiptLabels, receiptName, tableLine } from '../lib/receiptImage'
@@ -32,6 +33,7 @@ export default function Receipt({ data: hotelData, phone, autoPrint = false }) {
   const rl = chosen !== 'auto' ? chosen : (shop?.default_language === 'mr' || lang === 'mr' ? 'mr' : 'en')
   const L = receiptLabels(rl)
   const gstOn = company.gst_enabled !== false
+  const invite = reviewInvite(company, bill, rl) // Google review QR (business setting, off by default)
   const width = printer?.paper_width === '58mm' ? '58mm' : '80mm'
 
   // Direct print: a printer chosen once on this device is used on every Print tap (no system print dialog),
@@ -48,7 +50,7 @@ export default function Receipt({ data: hotelData, phone, autoPrint = false }) {
       const picture = needsImage(data, rl)
       const namePic = picture ? null : await customerPicture(data) // fast bill, Marathi customer name: only that line is a picture
       const bytes = picture ? await buildReceiptImage(data, rl) : buildReceipt(data, namePic)
-      const hasQr = !!upiLink(company, bill) // a QR is a dense block of dots: send it in smaller pieces with longer pauses
+      const hasQr = !!upiLink(company, bill) || !!invite // a QR is a dense block of dots: send it in smaller pieces with longer pauses
       // a picture bill is a lot of data: bigger pieces and shorter pauses keep it quick (same pacing as the kitchen slip)
       // a fast bill with a name picture is paced like a fast kitchen slip with Marathi dishes
       conn === 'usb' ? await printUsb(bytes, { delay: hasQr ? 8 : picture || namePic ? 4 : 0 }) : await printBluetooth(bytes, hasQr ? { delay: 6, chunk: 100, settle: 1500, ack: true } : picture ? { delay: 4, chunk: 200, settle: 1200, ack: true } : namePic ? { delay: 5, chunk: 160, settle: 700 } : { delay: 0 })
@@ -112,6 +114,7 @@ export default function Receipt({ data: hotelData, phone, autoPrint = false }) {
         <hr className="my-1.5 border-t-2 border-double border-black" />
         {bill.payments?.map((p) => <div key={p.id} className="flex justify-between"><span>{L.paid} ({L[p.method] || p.method})</span><span>{m(p.amount)}</span></div>)}
         {upiLink(company, bill) && <div className="mt-2 text-center"><div className="font-bold">{L.scan} ₹{m(bill.grand_total)}</div><QRCodeSVG value={upiLink(company, bill)} size={132} marginSize={2} className="mx-auto mt-1" /></div>}
+        {invite && <div className="mt-2 text-center"><div>{invite.text}</div><QRCodeSVG value={invite.url} size={104} marginSize={2} className="mx-auto mt-1" /></div>}
         <div className="mt-2 text-center font-bold">{receiptFooter(company, rl)}</div>
         <div className="mt-1 text-center font-sans text-[11px]">{BILL_AD}</div>
       </div>

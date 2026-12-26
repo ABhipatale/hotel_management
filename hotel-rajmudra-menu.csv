@@ -1,0 +1,76 @@
+﻿product_number,name,marathi_name,category,category_marathi,price,veg,available
+1,Masala Papad,मसाला पापड,Papad & Starters,पापड आणि स्टार्टर्स,40,yes,yes
+2,Fry Papad,फ्राय पापड,Papad & Starters,पापड आणि स्टार्टर्स,30,yes,yes
+3,Roasted Papad,रोस्टेड पापड,Papad & Starters,पापड आणि स्टार्टर्स,20,yes,yes
+4,Masala Roti,मसाला रोटी,Papad & Starters,पापड आणि स्टार्टर्स,50,yes,yes
+5,Paneer Butter Masala,पनीर बटर मसाला,Veg Main Course,व्हेज मेनकोर्स,170,yes,yes
+6,Paneer Masala,पनीर मसाला,Veg Main Course,व्हेज मेनकोर्स,160,yes,yes
+7,Kaju Paneer,काजू पनीर,Veg Main Course,व्हेज मेनकोर्स,200,yes,yes
+8,Kaju Masala,काजू मसाला,Veg Main Course,व्हेज मेनकोर्स,180,yes,yes
+9,Kaju Curry,काजू करी,Veg Main Course,व्हेज मेनकोर्स,170,yes,yes
+10,Veg Kolhapuri,व्हेज कोल्हापुरी,Veg Main Course,व्हेज मेनकोर्स,160,yes,yes
+11,Mix Veg,मिक्स व्हेज,Veg Main Course,व्हेज मेनकोर्स,150,yes,yes
+12,Dal Tadka,दाल तडका,Veg Main Course,व्हेज मेनकोर्स,120,yes,yes
+13,Dal Fry,दाल फ्राय,Veg Main Course,व्हेज मेनकोर्स,100,yes,yes
+14,Akkha Masoor,अख्खा मसूर,Veg Main Course,व्हेज मेनकोर्स,100,yes,yes
+15,Butter Naan,बटर नान,Roti & Naan,रोटी,40,yes,yes
+16,Plain Naan,प्लेन नान,Roti & Naan,रोटी,35,yes,yes
+17,Butter Roti,बटर रोटी,Roti & Naan,रोटी,25,yes,yes
+18,Roti,रोटी,Roti & Naan,रोटी,20,yes,yes
+19,Bhakri,भाकरी,Roti & Naan,रोटी,25,yes,yes
+20,Chapati,चपाती,Roti & Naan,रोटी,15,yes,yes
+21,Dal Khichdi,दाल खिचडी,Rice,राईस,150,yes,yes
+22,Jeera Rice (Full),जिरा राईस (फुल),Rice,राईस,120,yes,yes
+23,Jeera Rice (Half),जिरा राईस (हाफ),Rice,राईस,60,yes,yes
+24,Steam Rice (Full),स्टीम राईस (फुल),Rice,राईस,70,yes,yes
+25,Steam Rice (Half),स्टीम राईस (हाफ),Rice,राईस,40,yes,yes
+26,Garlic Rice (Full),गार्लिक राईस (फुल),Rice,राईस,110,yes,yes
+27,Indrayani Rice (Full),इंद्रायणी राईस (फुल),Rice,राईस,100,yes,yes
+28,Indrayani Rice (Half),इंद्रायणी राईस (हाफ),Rice,राईस,60,yes,yes
+29,Taak (Buttermilk),ताक,Drinks & Sweets,पेये आणि गोड,30,yes,yes
+30,Dahi (Curd),दही,Drinks & Sweets,पेये आणि गोड,20,yes,yes
+31,Lassi,लस्सी,Drinks & Sweets,पेये आणि गोड,40,yes,yes
+32,Solkadi,सोलकडी,Drinks & Sweets,पेये आणि गोड,30,yes,yes
+33,Shrikhand,श्रीखंड,Drinks & Sweets,पेये आणि गोड,30,yes,yes
+34,Mutton Fry,मटन फ्राय,Non-Veg Starters,नॉनव्हेज स्टार्टर्स,200,no,yes
+35,Desi Chicken Fry,देशी चिकन फ्राय,Non-Veg Starters,नॉनव्हेज स्टार्टर्स,180,no,yes
+36,Chicken Fry,चिकन फ्राय,Non-Veg Starters,नॉनव्हेज स्टार्टर्स,140,no,yes
+37,Tambda Rassa Vati,तांबडा रसावाटी,Non-Veg Starters,नॉनव्हेज स्टार्टर्स,20,no,yes
+38,Pandhra Rassa Vati,पांढरा रसावाटी,Non-Veg Starters,नॉनव्हेज स्टार्टर्स,20,no,yes
+39,Mutton Kharda Fry,मटण खर्डा फ्राय,Non-Veg Starters,नॉनव्हेज स्टार्टर्स,220,no,yes
+40,Chicken Kharda Fry,चिकन खर्डा फ्राय,Non-Veg Starters,नॉनव्हेज स्टार्टर्स,160,no,yes
+41,Desi Kharda Fry,देशी खर्डा फ्राय,Non-Veg Starters,नॉनव्हेज स्टार्टर्स,190,no,yes
+42,Khima Plate (Small),खिमाप्लेट (लहान),Egg Items,अंडा पदार्थ,30,no,yes
+43,Khima Plate (Large),खिमाप्लेट (मोठी),Egg Items,अंडा पदार्थ,50,no,yes
+44,Egg Omelette,अंडा ऑम्लेट,Egg Items,अंडा पदार्थ,70,no,yes
+45,Bhurji,भुर्जी,Egg Items,अंडा पदार्थ,70,no,yes
+46,Egg Half Fry,अंडा हाफ फ्राय,Egg Items,अंडा पदार्थ,60,no,yes
+47,Egg Pakoda,अंडा पकोडा,Egg Items,अंडा पदार्थ,70,no,yes
+48,Egg Boil,अंडा बॉईल,Egg Items,अंडा पदार्थ,30,no,yes
+49,Egg Masala,अंडा मसाला,Egg Items,अंडा पदार्थ,100,no,yes
+50,Egg Curry,अंडा करी,Egg Items,अंडा पदार्थ,80,no,yes
+51,Egg Gravy Vati,अंडा ग्रेव्ही वाटी,Egg Items,अंडा पदार्थ,20,no,yes
+52,Mutton Malvani (Full),मटन मालवणी फुल,Mutton Malvani,मटण मालवणी,850,no,yes
+53,Mutton Malvani (Half),मटन मालवणी हाफ,Mutton Malvani,मटण मालवणी,500,no,yes
+54,Mutton Rassa Handi (Full),मटन रसा हंडी फुल,Mutton Malvani,मटण मालवणी,770,no,yes
+55,Mutton Rassa Handi (Half),मटन रसा हंडी हाफ,Mutton Malvani,मटण मालवणी,450,no,yes
+56,Mutton Masala,मटन मसाला,Mutton Malvani,मटण मालवणी,220,no,yes
+57,Mutton Curry,मटन करी,Mutton Malvani,मटण मालवणी,200,no,yes
+58,Mutton Kharda Malvani (Full),मटण खर्डा फुल मालवणी,Mutton Malvani,मटण मालवणी,880,no,yes
+59,Mutton Kharda Malvani (Half),मटण खर्डा हाफ मालवणी,Mutton Malvani,मटण मालवणी,520,no,yes
+60,Desi Malvani (Full),देशी मालवणी फुल,Desi Chicken Malvani,देशी चिकन मालवणी,800,no,yes
+61,Desi Malvani (Half),देशी मालवणी हाफ,Desi Chicken Malvani,देशी चिकन मालवणी,450,no,yes
+62,Desi Rassa Handi (Full),देशी रस्सा हंडी फुल,Desi Chicken Malvani,देशी चिकन मालवणी,750,no,yes
+63,Desi Chicken Curry,देशी चिकन करी,Desi Chicken Malvani,देशी चिकन मालवणी,170,no,yes
+64,Desi Chicken Masala,देशी चिकन मसाला,Desi Chicken Malvani,देशी चिकन मालवणी,180,no,yes
+65,Chicken Malvani (Full),चिकन मालवणी फुल,Chicken Malvani,चिकन मालवणी,600,no,yes
+66,Chicken Malvani (Half),चिकन मालवणी हाफ,Chicken Malvani,चिकन मालवणी,350,no,yes
+67,Chicken Masala,चिकन मसाला,Chicken Malvani,चिकन मालवणी,160,no,yes
+68,Chicken Kharda Malvani,चिकन खर्डा मालवणी,Chicken Malvani,चिकन मालवणी,650,no,yes
+69,Mutton Special Thali,मटन स्पेशल ताट,Non-Veg Thali,नॉनव्हेज थाळी,480,no,yes
+70,Chicken Special Thali,चिकन स्पेशल ताट,Non-Veg Thali,नॉनव्हेज थाळी,350,no,yes
+71,Desi Chicken Special Thali,देशी चिकन स्पेशल ताट,Non-Veg Thali,नॉनव्हेज थाळी,430,no,yes
+72,Mutton Thali,मटन ताट,Non-Veg Thali,नॉनव्हेज थाळी,350,no,yes
+73,Desi Chicken Thali,देशी चिकन ताट,Non-Veg Thali,नॉनव्हेज थाळी,300,no,yes
+74,Chicken Thali,चिकन ताट,Non-Veg Thali,नॉनव्हेज थाळी,220,no,yes
+75,Egg Curry Thali,अंडाकरी ताट,Non-Veg Thali,नॉनव्हेज थाळी,180,no,yes

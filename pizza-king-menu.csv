@@ -1,0 +1,30 @@
+﻿product_number,name,marathi_name,category,category_marathi,price,veg,available
+1,Plain Cheese Margherita Pizza,प्लेन चीज मार्गारिटा पिझ्झा,Pizza,पिझ्झा,70,yes,yes
+2,American Corn Cheese Pizza,अमेरिकन कॉर्न चीज पिझ्झा,Pizza,पिझ्झा,80,yes,yes
+3,Onion & Capsicum Cheese Pizza,कांदा आणि सिमला मिरची चीज पिझ्झा,Pizza,पिझ्झा,90,yes,yes
+4,Veg Delight Cheese Pizza,व्हेज डिलाईट चीज पिझ्झा,Pizza,पिझ्झा,100,yes,yes
+5,BBQ Cheese Pizza,बीबीक्यू चीज पिझ्झा,Pizza,पिझ्झा,110,yes,yes
+6,Schezwan Cheese Pizza,शेझवान चीज पिझ्झा,Pizza,पिझ्झा,110,yes,yes
+7,Chilli Cheese Pizza,चिली चीज पिझ्झा,Pizza,पिझ्झा,110,yes,yes
+8,Cheese Burst Pizza,चीज बर्स्ट पिझ्झा,Pizza,पिझ्झा,120,yes,yes
+9,Paneer Cheese Pizza,पनीर चीज पिझ्झा,Pizza,पिझ्झा,130,yes,yes
+10,Tandoori Paneer Cheese Pizza,तंदुरी पनीर चीज पिझ्झा,Pizza,पिझ्झा,150,yes,yes
+11,Paneer Makhani Cheese Pizza,पनीर मखनी चीज पिझ्झा,Premium Pizza,प्रीमियम पिझ्झा,170,yes,yes
+12,Paneer Cheese Burst Pizza,पनीर चीज बर्स्ट पिझ्झा,Premium Pizza,प्रीमियम पिझ्झा,180,yes,yes
+13,Malai Paneer Cheese Pizza,मलाई पनीर चीज पिझ्झा,Premium Pizza,प्रीमियम पिझ्झा,190,yes,yes
+14,Tandoori Malai Paneer Cheese Pizza,तंदुरी मलाई पनीर चीज पिझ्झा,Premium Pizza,प्रीमियम पिझ्झा,200,yes,yes
+15,King's Special Cheese Pizza,किंग्ज स्पेशल चीज पिझ्झा,Premium Pizza,प्रीमियम पिझ्झा,220,yes,yes
+16,Classic Salted Fries,क्लासिक सॉल्टेड फ्राईज,French Fries,फ्रेंच फ्राईज,60,yes,yes
+17,Masala Fries,मसाला फ्राईज,French Fries,फ्रेंच फ्राईज,70,yes,yes
+18,Peri Peri Fries,पेरी पेरी फ्राईज,French Fries,फ्रेंच फ्राईज,90,yes,yes
+19,King's Special Fries,किंग्ज स्पेशल फ्राईज,French Fries,फ्रेंच फ्राईज,100,yes,yes
+20,Veg Burger,व्हेज बर्गर,Burger,बर्गर,60,yes,yes
+21,Veg Cheese Burger,व्हेज चीज बर्गर,Burger,बर्गर,80,yes,yes
+22,Chipotle Cheese Burger,चिपोटले चीज बर्गर,Burger,बर्गर,90,yes,yes
+23,King's Special Paneer Burger,किंग्ज स्पेशल पनीर बर्गर,Burger,बर्गर,110,yes,yes
+24,Veg Fried Momos,व्हेज फ्राईड मोमोज,Momos,मोमोज,70,yes,yes
+25,Paneer Fried Momos,पनीर फ्राईड मोमोज,Momos,मोमोज,90,yes,yes
+26,Cheese Corn Fried Momos,चीज कॉर्न फ्राईड मोमोज,Momos,मोमोज,100,yes,yes
+27,Cold Coffee,कोल्ड कॉफी,Cold Drinks,थंड पेय,40,yes,yes
+28,Water Bottle,पाण्याची बाटली,Cold Drinks,थंड पेय,20,yes,yes
+29,Extra Cheese,एक्स्ट्रा चीज,Extras,एक्स्ट्रा,20,yes,yes

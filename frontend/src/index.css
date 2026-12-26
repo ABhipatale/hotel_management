@@ -123,6 +123,8 @@ body {
    block / stacking context that would trap position:fixed dialogs inside the page */
 .animate-page { animation: page-in .28s cubic-bezier(.22,.9,.24,1) backwards; }
 .animate-toast { animation: toast-in .28s cubic-bezier(.22,.9,.24,1) both; }
+@keyframes star-in { 0% { transform: scale(.6) rotate(-14deg); } 60% { transform: scale(1.16) rotate(3deg); } 100% { transform: none; } }
+.animate-star { animation: star-in .36s cubic-bezier(.22,.9,.24,1) backwards; }
 .animate-ping-soft { animation: ping-soft 1.8s cubic-bezier(0,0,.2,1) infinite; }
 
 .skeleton { position: relative; overflow: hidden; background: #E9E2D8; }
