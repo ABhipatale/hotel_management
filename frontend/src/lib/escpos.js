@@ -25,7 +25,6 @@ export const toAscii = (s) => String(s ?? '').replace(/[\u2018\u2019\u201a\u201c
 export const isPlain = (s) => !/[^\x20-\x7E\n]/.test(toAscii(s)) // eslint-disable-line no-control-regex
 
 import { qrRaster, upiLink } from './upiQr'
-import { reviewInvite } from './reviewQr'
 const enc = new TextEncoder()
 
 const PAY_WAYS = { cash: 'Cash', upi: 'UPI', card: 'Card', wallet: 'Wallet' }
@@ -164,15 +163,6 @@ export function buildReceipt({ bill, company, table, order_no, waiter, printer, 
     line(`Scan to pay Rs ${money(bill.grand_total)}`)
     bold(false)
     out.push(...qrRaster(pay, wide ? 576 : 384))
-    push(ESC, 0x61, 0)
-    gap(3)
-  }
-  const invite = reviewInvite(company, bill, 'en', true) // Google review QR (business setting; never next to a payment QR)
-  if (invite) {
-    gap(5)
-    center(invite.text)
-    push(ESC, 0x61, 1) // the QR is only its own square now: the printer centres it
-    out.push(...qrRaster(invite.url, wide ? 576 : 384, 190))
     push(ESC, 0x61, 0)
     gap(3)
   }

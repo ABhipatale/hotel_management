@@ -11,7 +11,6 @@ import Layout from './components/Layout'
 import { PageSkeleton, Spinner } from './components/ui'
 import Login from './pages/auth/Login'
 const QrMenu = lazy(() => import('./pages/public/QrMenu'))
-const AdminReviews = lazy(() => import('./pages/admin/Reviews'))
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
 const Companies = lazy(() => import('./pages/admin/Companies'))
 const Pricing = lazy(() => import('./pages/admin/Pricing'))
@@ -33,7 +32,6 @@ const Inventory = lazy(() => import('./pages/app/Inventory'))
 const Reports = lazy(() => import('./pages/app/Reports'))
 const Settings = lazy(() => import('./pages/app/Settings'))
 const Subscription = lazy(() => import('./pages/app/Subscription'))
-const Reviews = lazy(() => import('./pages/app/Reviews'))
 const Kitchen = lazy(() => import('./pages/app/Kitchen'))
 const Onboarding = lazy(() => import('./pages/app/Onboarding'))
 
@@ -120,7 +118,6 @@ export default function App() {
               <Route index element={<AdminDashboard />} />
               <Route path="companies" element={<Companies />} />
               <Route path="pricing" element={<Pricing />} />
-              <Route path="reviews" element={<AdminReviews />} />
               <Route path="library" element={<ImageLibrary />} />
               <Route path="payments" element={<AdminPayments />} />
               <Route path="tickets" element={<AdminTickets />} />
@@ -141,7 +138,6 @@ export default function App() {
               <Route path="reports" element={<P perm="reports.view"><Reports /></P>} />
               <Route path="salary" element={<P perm="users.manage"><PayrollOnly><Payroll /></PayrollOnly></P>} />
               <Route path="staff" element={<P perm="users.manage"><Staff /></P>} />
-              <Route path="reviews" element={<P perm="settings.manage"><Reviews /></P>} />
               <Route path="subscription" element={<P perm="subscription.manage"><Subscription /></P>} />
               <Route path="settings" element={<P perm="settings.manage"><Settings /></P>} />
             </Route>

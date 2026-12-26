@@ -9,7 +9,6 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      injectRegister: false, // registered in src/main.jsx, for the app only: a review visitor must not download the whole app in the background
       includeAssets: ['favicon.svg', 'favicon.png', 'icon-192.png', 'icon-512.png', 'logo-mark.png'],
       manifest: {
         name: 'Hotel SaaS',

@@ -9,13 +9,10 @@ use App\Http\Controllers\Api\OperationsController;
 use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PaymentWebhookController;
 use App\Http\Controllers\Api\PublicMenuController;
-use App\Http\Controllers\Api\PublicReviewController;
 use App\Http\Controllers\Api\ReportController;
-use App\Http\Controllers\Api\ReviewController;
 use App\Http\Controllers\Api\SettingsController;
 use App\Http\Controllers\Api\StaffController;
 use App\Http\Controllers\Api\SubscriptionController;
-use App\Http\Controllers\Api\Super\ReviewAdminController;
 use App\Http\Controllers\Api\Super\SuperAdminController;
 use App\Http\Controllers\Api\TableController;
 use Illuminate\Support\Facades\Route;
@@ -35,16 +32,6 @@ Route::prefix('public/menu/{slug}/table/{token}')->group(function () {
     Route::get('orders', [PublicMenuController::class, 'active'])->middleware('throttle:public-menu');
     Route::post('orders', [PublicMenuController::class, 'order'])->middleware('throttle:public-order');
     Route::get('orders/{orderNo}', [PublicMenuController::class, 'track'])->middleware('throttle:public-menu');
-});
-
-// NFC & AI Google Reviews: customers, no login. Only what is on a shop's own signboard is ever returned.
-Route::prefix('public/reviews')->group(function () {
-    Route::post('nearby', [PublicReviewController::class, 'nearby'])->middleware('throttle:reviews-find'); // POST: a position must not end up in access logs
-    Route::get('search', [PublicReviewController::class, 'search'])->middleware('throttle:reviews-find');
-    Route::get('nfc/{token}', [PublicReviewController::class, 'nfc'])->middleware('throttle:reviews');
-    Route::get('business/{slug}', [PublicReviewController::class, 'show'])->middleware('throttle:reviews');
-    Route::post('business/{slug}/draft', [PublicReviewController::class, 'draft'])->middleware('throttle:reviews-ai');
-    Route::post('business/{slug}/event', [PublicReviewController::class, 'event'])->middleware('throttle:reviews');
 });
 
 // ---------- Authenticated ----------
@@ -80,25 +67,6 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::put('settings', [SuperAdminController::class, 'saveSettings']);
         Route::get('tickets', [SuperAdminController::class, 'tickets']);
         Route::put('tickets/{id}', [SuperAdminController::class, 'replyTicket']);
-
-        // NFC & AI Reviews
-        Route::prefix('reviews')->group(function () {
-            Route::get('overview', [ReviewAdminController::class, 'overview']);
-            Route::get('businesses', [ReviewAdminController::class, 'businesses']);
-            Route::get('businesses/{id}', [ReviewAdminController::class, 'business']);
-            Route::put('businesses/{id}', [ReviewAdminController::class, 'updateBusiness']);
-            Route::put('businesses/{id}/features/{feature}', [ReviewAdminController::class, 'grant']);
-            Route::get('cards', [ReviewAdminController::class, 'cards']);
-            Route::post('cards/generate', [ReviewAdminController::class, 'generate']);
-            Route::get('cards/export', [ReviewAdminController::class, 'export']);
-            Route::get('cards/{id}', [ReviewAdminController::class, 'card']);
-            Route::put('cards/{id}', [ReviewAdminController::class, 'updateCard']);
-            Route::get('settings', [ReviewAdminController::class, 'settings']);
-            Route::put('settings', [ReviewAdminController::class, 'saveSettings']);
-            Route::put('features/{key}', [ReviewAdminController::class, 'saveFeature']);
-            Route::put('providers/{key}', [ReviewAdminController::class, 'saveProvider']);
-            Route::post('providers/{key}/test', [ReviewAdminController::class, 'testProvider'])->middleware('throttle:10,1');
-        });
     });
 
     // ----- Tenant (company) -----
@@ -125,13 +93,6 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::put('printer', [SettingsController::class, 'updatePrinter'])->middleware('perm:settings.manage');
         Route::get('permissions', [SettingsController::class, 'permissions']);
         Route::get('audit-logs', [SettingsController::class, 'auditLogs'])->middleware('perm:settings.manage');
-
-        // Google Reviews: the company's own review page, cards and numbers
-        Route::middleware('perm:settings.manage')->group(function () {
-            Route::get('reviews', [ReviewController::class, 'show']);
-            Route::post('reviews', [ReviewController::class, 'update']); // POST for multipart
-            Route::get('reviews/analytics', [ReviewController::class, 'analytics']);
-        });
 
         // Counters (multi-counter companies, owner only - checked in the controller)
         Route::get('counters/overview', [CounterController::class, 'overview']);

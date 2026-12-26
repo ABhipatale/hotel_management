@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Armchair, BarChart3, Bell, Building2, ChefHat, Clock, CreditCard, Download, HandCoins, Images, LayoutDashboard, LifeBuoy, LogOut, Nfc, Package, Plus, Receipt,
-  PanelLeftClose, PanelLeftOpen, Settings, ShoppingBag, Split, Star, Store, Tag, Users, UtensilsCrossed, Wallet,
+  Armchair, BarChart3, Bell, Building2, ChefHat, Clock, CreditCard, Download, HandCoins, Images, LayoutDashboard, LifeBuoy, LogOut, Package, Plus, Receipt,
+  PanelLeftClose, PanelLeftOpen, Settings, ShoppingBag, Split, Store, Tag, Users, UtensilsCrossed, Wallet,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import UpiPrompt from './UpiPrompt'
@@ -31,7 +31,6 @@ const ADMIN_NAV = [
   { to: '/admin/companies', icon: Building2, label: 'Companies' },
   { to: '/admin/pricing', icon: Tag, label: 'Pricing' },
   { to: '/admin/library', icon: Images, label: 'Image library' },
-  { to: '/admin/reviews', icon: Nfc, label: 'NFC & AI Reviews' },
   { to: '/admin/payments', icon: Wallet, label: 'Payments' },
   { to: '/admin/tickets', icon: LifeBuoy, label: 'Support' },
   { to: '/admin/settings', icon: Settings, label: 'Settings' },
@@ -50,7 +49,6 @@ const TENANT_NAV = [
   { to: '/app/reports', icon: BarChart3, label: 'Reports', perm: 'reports.view' },
   { to: '/app/staff', icon: Users, label: 'Staff', perm: 'users.manage' },
   { to: '/app/salary', icon: HandCoins, label: 'Salary', perm: 'users.manage', payroll: true },
-  { to: '/app/reviews', icon: Star, label: 'Google Reviews', perm: 'settings.manage' },
   { to: '/app/subscription', icon: CreditCard, label: 'Subscription', perm: 'subscription.manage' },
   { to: '/app/settings', icon: Settings, label: 'Settings', perm: 'settings.manage' },
 ]

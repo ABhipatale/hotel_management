@@ -181,7 +181,7 @@ export default function NewOrder() {
     let prn = null
     try { comp = (await api.get('/company')).data } catch { /* no saved copy: the shop details of this session are used */ }
     try { prn = (await api.get('/printer')).data } catch { /* no saved printer settings: browser print */ }
-    setOfflineBill(buildLocalBill({ lines, items, company: { ...comp, review_qr: company?.review_qr }, printer: prn, table: (tables || []).find((x) => String(x.id) === String(tableId)), user, orderNo, billNo }))
+    setOfflineBill(buildLocalBill({ lines, items, company: comp, printer: prn, table: (tables || []).find((x) => String(x.id) === String(tableId)), user, orderNo, billNo }))
   }
 
   // Optional kitchen slips from this device's printer: automatic, asked with a popup, or not at all. true = the popup is open.
