@@ -26,14 +26,14 @@ export function qrMatrix(text) {
   return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (_, c) => qr.isDark(r, c)))
 }
 
-/** The QR centred in a picture exactly `width` dots wide, as ESC/POS raster bytes (works on every thermal printer, no native QR command needed). */
+/** The QR (with its 4-module quiet zone, no full-width white margins) as ESC/POS raster bytes; caller centres it with ESC a 1. */
 export function qrRaster(text, width, maxDots = 200) {
   const m = qrMatrix(text)
   const n = m.length
   const px = Math.max(2, Math.floor(Math.min(maxDots, width - 16) / (n + 8))) // dots per module, quiet zone of 4 modules each side
   const size = (n + 8) * px
-  const rowBytes = width / 8
-  const left = Math.floor((width - size) / 2)
+  const rowBytes = Math.ceil(Math.min(size, width) / 8)
+  const left = Math.floor((rowBytes * 8 - size) / 2)
   const bytes = []
   const BAND = 48 // small pieces: a printer with a small buffer never has to swallow the whole QR in one command
   for (let top = 0; top < size; top += BAND) {

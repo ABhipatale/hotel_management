@@ -5,6 +5,7 @@ import { api } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
 import { useAuth } from '../../context/AuthContext'
 import { useToast } from '../../context/ToastContext'
+import { usePrintError } from '../../lib/usePrintError'
 import { useI18n } from '../../i18n'
 import { useCounter } from '../../context/CounterContext'
 import { alertSoundEnabled, ring, setAlertSound } from '../../lib/orderAlerts'
@@ -60,6 +61,7 @@ export default function Kitchen() {
   const { t, lang } = useI18n()
   const { company } = useAuth()
   const toast = useToast()
+  const kotPrintError = usePrintError('kot')
   const [tab, setTab] = useState('new')
   const [sound, setSound] = useState(alertSoundEnabled())
   const [setup, setSetup] = useState(false)
@@ -90,7 +92,7 @@ export default function Kitchen() {
       await printKot(k, company, lang)
       api.post(`/kots/${k.id}/printed`).catch(() => {})
       if (!quiet) toast.success(t('Sent to printer'))
-    } catch (e) { toast.error(e.message ? t(e.message) : t('Printing failed')) }
+    } catch (e) { kotPrintError(e) }
   }
   const move = async (k, status) => {
     try { await api.patch(`/kots/${k.id}/status`, { status }); reload() } catch (e) { toast.error(e) }
