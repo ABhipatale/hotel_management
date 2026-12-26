@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Bill;
 use App\Models\Expense;
+use App\Models\FoodItem;
 use App\Models\HotelTable;
 use App\Models\InventoryItem;
 use App\Models\Order;
@@ -50,6 +51,37 @@ class ReportController extends Controller
             'inventory_alerts' => InventoryItem::whereColumn('quantity', '<=', 'min_quantity')->when($branch, fn ($q) => $q->where('branch_id', $branch))->get(['id', 'name', 'quantity', 'min_quantity', 'unit']),
             'sales_last_7_days' => $this->salesSeries($branch, BizTime::dayStart(BizTime::now()->subDays(6)), now(), 'day'),
         ];
+    }
+
+    /**
+     * Home screen: how many of each dish are sold on a Monday, a Tuesday ... a Sunday. All Mondays of the last 4 weeks together, and so on
+     * (28 days, so every weekday is counted 4 times). Same per-company switch as recipes.
+     */
+    public function weekdayItems(Request $r)
+    {
+        abort_unless(Tenant::company()?->recipe_stock_enabled, 403, 'This is not enabled for this hotel. Ask the platform admin to switch it on.');
+        $branch = $this->branchFilter($r);
+        $from = BizTime::dayStart(BizTime::now()->subDays(27));
+        $rows = OrderItem::join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->where('orders.company_id', Tenant::id())->where('orders.status', 'paid')->where('orders.created_at', '>=', $from)
+            ->when($branch, fn ($q) => $q->where('orders.branch_id', $branch))
+            ->where('order_items.status', '!=', 'cancelled')
+            ->select(DB::raw(BizTime::dateSql('orders.created_at').' as d'), 'order_items.name as dish', DB::raw('SUM(order_items.quantity) as qty'))
+            ->groupBy('d', 'dish')->get();
+        $mr = FoodItem::whereIn('name', $rows->pluck('dish')->unique())->pluck('name_mr', 'name');
+
+        $days = [];
+        foreach ($rows as $row) {
+            $wd = Carbon::parse($row->d)->dayOfWeekIso; // 1 = Monday ... 7 = Sunday
+            $days[$wd][$row->dish] = ($days[$wd][$row->dish] ?? 0) + (int) $row->qty;
+        }
+
+        return ['weeks' => 4, 'today' => BizTime::now()->dayOfWeekIso, 'days' => collect(range(1, 7))->map(fn ($wd) => [
+            'day' => $wd,
+            'total' => array_sum($days[$wd] ?? []),
+            'items' => collect($days[$wd] ?? [])->map(fn ($qty, $name) => ['name' => (string) $name, 'name_mr' => $mr[$name] ?? null, 'qty' => $qty])
+                ->sortBy([['qty', 'desc'], ['name', 'asc']])->values(),
+        ])];
     }
 
     public function report(Request $r, string $type)

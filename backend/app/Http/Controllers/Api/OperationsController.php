@@ -73,7 +73,12 @@ class OperationsController extends Controller
     public function updateInventory(Request $r, int $id)
     {
         $i = InventoryItem::findOrFail($id);
-        $i->update($r->validate(['name' => 'sometimes|string|max:120', 'unit' => 'sometimes|string|max:20', 'min_quantity' => 'numeric|min:0']));
+        $d = $r->validate(['name' => 'sometimes|string|max:120', 'unit' => 'sometimes|string|max:20', 'min_quantity' => 'numeric|min:0']);
+        if (isset($d['unit']) && $d['unit'] !== $i->unit) {
+            $bad = \App\Models\RecipeLine::where('inventory_item_id', $i->id)->pluck('unit')->contains(fn ($u) => \App\Services\StockService::factor($u, $d['unit']) === null);
+            abort_if($bad, 422, 'This item is used in recipes with another unit. Change those recipes first.');
+        }
+        $i->update($d);
 
         return $i;
     }

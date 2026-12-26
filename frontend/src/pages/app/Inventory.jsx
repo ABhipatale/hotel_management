@@ -5,11 +5,15 @@ import { useApi } from '../../lib/useApi'
 import { dt } from '../../lib/format'
 import { useToast } from '../../context/ToastContext'
 import { useT } from '../../i18n'
-import { Badge, Button, Input, Modal, PageHeader, Select, Spinner, Table } from '../../components/ui'
+import { useAuth } from '../../context/AuthContext'
+import Recipes from '../../components/Recipes'
+import { Badge, Button, Chips, Input, Modal, PageHeader, Select, Spinner, Table } from '../../components/ui'
 
 export default function Inventory() {
   const toast = useToast()
   const t = useT()
+  const { company } = useAuth()
+  const [tab, setTab] = useState('stock')
   const { data, loading, reload, error } = useApi('/inventory')
   const [edit, setEdit] = useState(null)
   const [move, setMove] = useState(null)
@@ -27,9 +31,12 @@ export default function Inventory() {
 
   if (error) return <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{error}</p>
   if (loading) return <Spinner />
+  const tabs = company?.recipe_stock_enabled ? <Chips items={[['stock', 'Stock'], ['recipes', 'Recipes']]} value={tab} onChange={setTab} /> : null
+  if (tabs && tab === 'recipes') return <><PageHeader title={t('Recipes')} sub={t('What one plate of each dish uses. Every paid bill takes it off the stock.')} />{tabs}<Recipes stock={data || []} /></>
   return (
     <>
       <PageHeader title={t('Inventory')} sub={t('Raw materials and stock levels')} actions={<Button onClick={() => setEdit({ name: '', unit: 'kg', quantity: 0, min_quantity: 0 })}><Plus className="h-4 w-4" /> {t('Add item')}</Button>} />
+      {tabs}
       <Table rows={data} columns={[
         { header: t('Item'), render: (i) => <span className="flex items-center gap-2 font-medium">{i.low_stock && <AlertTriangle className="h-4 w-4 text-amber-500" />}{i.name}</span> },
         { header: t('In stock'), render: (i) => <Badge tone={i.low_stock ? 'red' : 'green'}>{Number(i.quantity)} {i.unit}</Badge> },
@@ -67,7 +74,7 @@ export default function Inventory() {
       </Modal>
 
       <Modal open={!!hist} onClose={() => setHist(null)} title={t('History · {name}', { name: hist?.item.name })}>
-        {hist && (hist.rows.length ? hist.rows.map((r) => <div key={r.id} className="flex justify-between border-b border-line py-2 text-sm last:border-0"><span><Badge tone={r.type === 'in' ? 'green' : r.type === 'out' ? 'red' : 'blue'}>{t(r.type === 'in' ? 'Stock in' : r.type === 'out' ? 'Stock out' : 'Adjusted')}</Badge> {Number(r.quantity)} {r.note && <span className="text-muted">· {r.note}</span>}</span><span className="text-xs text-muted">{dt(r.created_at)}</span></div>) : <p className="py-8 text-center text-sm text-muted">{t('No movements yet')}</p>)}
+        {hist && (hist.rows.length ? hist.rows.map((r) => <div key={r.id} className="flex justify-between border-b border-line py-2 text-sm last:border-0"><span><Badge tone={r.type === 'in' ? 'green' : r.type === 'out' ? 'red' : 'blue'}>{t(r.type === 'in' ? 'Stock in' : r.type === 'out' ? 'Stock out' : 'Adjusted')}</Badge> {Number(r.quantity)} {r.note && <span className="text-muted">· {r.bill_id ? r.note.replace('Sold: bill', t('Sold: bill')) : r.note}</span>}</span><span className="text-xs text-muted">{dt(r.created_at)}</span></div>) : <p className="py-8 text-center text-sm text-muted">{t('No movements yet')}</p>)}
       </Modal>
     </>
   )

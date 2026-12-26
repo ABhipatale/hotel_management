@@ -388,6 +388,15 @@ class OrderService
                 $order->table->mergeIfIdle(); // a shared table closes once both parts are settled
             }
 
+            // Recipes: what the dishes use comes off the stock. Only after the payment is safely saved, so a stock problem can never undo it.
+            DB::afterCommit(function () use ($bill) {
+                try {
+                    app(StockService::class)->consume($bill);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            });
+
             return $bill->load('items', 'payments');
         });
     }

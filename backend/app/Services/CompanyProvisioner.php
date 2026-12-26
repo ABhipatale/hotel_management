@@ -44,6 +44,7 @@ class CompanyProvisioner
                 'parcel_enabled' => (bool) ($data['parcel_enabled'] ?? false),
                 'parcel_take_money' => (bool) ($data['parcel_take_money'] ?? false),
                 'payroll_enabled' => (bool) ($data['payroll_enabled'] ?? false),
+                'recipe_stock_enabled' => (bool) ($data['recipe_stock_enabled'] ?? false),
                 'upi_qr_enabled' => (bool) ($data['upi_qr_enabled'] ?? false),
                 'table_sharing_enabled' => (bool) ($data['table_sharing_enabled'] ?? false),
                 'business_type' => $data['business_type'] ?? 'restaurant',

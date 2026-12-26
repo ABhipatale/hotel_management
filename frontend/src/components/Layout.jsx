@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import UpiPrompt from './UpiPrompt'
+import LowStockBar from './LowStockBar'
 import { useCounter } from '../context/CounterContext'
 import CounterSwitch from './CounterSwitch'
 import { useConfirm } from '../context/ConfirmContext'
@@ -239,6 +240,7 @@ export default function Layout() {
         </header>
 
         {!isSuperAdmin && <OfflineBar />}
+        {!isSuperAdmin && company?.recipe_stock_enabled && can('inventory.manage') && <LowStockBar />}
 
         {!isSuperAdmin && subscription_expired && (
           <div className="bg-rose-600 px-4 py-2.5 text-center text-sm font-medium text-white">{t('Subscription expired — read-only.')} {can('subscription.manage') ? <NavLink to="/app/subscription" className="font-extrabold underline">{t('Renew')}</NavLink> : <span className="font-bold">{t('Please ask the owner to renew.')}</span>}</div>

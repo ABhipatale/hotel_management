@@ -52,6 +52,9 @@ class EntriesController extends Controller
         ];
         DB::transaction(function () use ($o, $id, $meta) {
             AuditLog::record('entry.delete', 'order', $id, $meta);
+            if ($o->bill) {
+                app(\App\Services\StockService::class)->restore($o->bill->id); // the stock a paid bill used comes back
+            }
             $o->delete(); // dishes, kitchen slips, bill, bill lines and payments go with it
             if ($o->table && ! Order::where('table_id', $o->table_id)->whereNotIn('status', ['paid', 'cancelled'])->exists()) {
                 $o->table->update(['status' => 'available']);

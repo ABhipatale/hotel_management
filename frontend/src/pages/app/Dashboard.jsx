@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import SetupChecklist from '../../components/SetupChecklist'
+import WeekdaySales from '../../components/WeekdaySales'
 import {
   AlertTriangle, Armchair, ArrowUpRight, BarChart3, CheckCircle2, Clock, Moon, Plus, QrCode, Receipt, ShoppingBag, Sun, Sunrise, TrendingDown,
   TrendingUp, Trophy, Users, UtensilsCrossed, Wallet,
@@ -161,6 +162,8 @@ export default function Dashboard() {
           ) : <NoData icon={Wallet} text={t('No payments yet')} />}
         </Card>
       </section>
+
+      {company?.recipe_stock_enabled && <WeekdaySales />}
 
       {/* Recent orders */}
       {can('orders.view') && (

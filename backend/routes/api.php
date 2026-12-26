@@ -72,6 +72,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     // ----- Tenant (company) -----
     Route::middleware('tenant')->group(function () {
         Route::get('dashboard', [ReportController::class, 'dashboard'])->middleware('perm:dashboard.view');
+        Route::get('dashboard/weekday-items', [ReportController::class, 'weekdayItems'])->middleware('perm:dashboard.view');
 
         // Subscription (always reachable, even when expired)
         Route::get('subscription', [SubscriptionController::class, 'current']);
@@ -197,6 +198,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             Route::delete('inventory/{id}', [OperationsController::class, 'destroyInventory']);
             Route::post('inventory/{id}/move', [OperationsController::class, 'moveStock']);
             Route::get('inventory/{id}/transactions', [OperationsController::class, 'transactions']);
+            // Dish recipes: stock goes down by itself as dishes are sold (the platform admin switches it on per company)
+            Route::get('recipes', [\App\Http\Controllers\Api\RecipeController::class, 'index']);
+            Route::get('recipes/low-stock', [\App\Http\Controllers\Api\RecipeController::class, 'low']);
+            Route::get('recipes/{foodItemId}', [\App\Http\Controllers\Api\RecipeController::class, 'show']);
+            Route::put('recipes/{foodItemId}', [\App\Http\Controllers\Api\RecipeController::class, 'save']);
             Route::get('suppliers', [OperationsController::class, 'suppliers']);
             Route::post('suppliers', [OperationsController::class, 'storeSupplier']);
             Route::get('purchases', [OperationsController::class, 'purchases']);
