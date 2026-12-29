@@ -1,6 +1,7 @@
 // Kitchen order tickets (KOT): kitchen screen, slips, alerts, admin switches
 export default {
   hi: {
+    'KOT not needed': 'KOT की ज़रूरत नहीं', 'No KOT': 'KOT नहीं', 'For water bottle, cold drink and similar: no kitchen slip and no print question for this dish.': 'पानी की बोतल, कोल्ड ड्रिंक जैसी चीज़ों के लिए: इस डिश की किचन स्लिप नहीं बनेगी और प्रिंट के लिए पूछा नहीं जाएगा।',
     'Counters this chef cooks for': 'यह शेफ किन काउंटरों के लिए बनाता है', "Tickets from all the chosen counters appear on this chef's kitchen screen.": 'चुने हुए सभी काउंटरों के टिकट इस शेफ की किचन स्क्रीन पर दिखेंगे।',
     'Kitchen': 'किचन', 'Live tickets from every waiter and captain': 'हर वेटर और कैप्टन के लाइव टिकट',
     'New': 'नया', 'Cooking': 'पक रहा है', 'Ready': 'तैयार', 'Served': 'परोसा गया', 'Cancelled': 'रद्द',
@@ -51,6 +52,7 @@ export default {
     'Also print kitchen slips': 'किचन स्लिप भी प्रिंट करें', 'Adds a printed KOT slip (thermal printer) in addition to the kitchen screen.': 'किचन स्क्रीन के साथ थर्मल प्रिंटर से KOT स्लिप भी मिलेगी।',
   },
   mr: {
+    'KOT not needed': 'KOT ची गरज नाही', 'No KOT': 'KOT नाही', 'For water bottle, cold drink and similar: no kitchen slip and no print question for this dish.': 'पाणी बॉटल, कोल्ड ड्रिंक अशा वस्तूंसाठी: या डिशची किचन स्लिप बनणार नाही आणि प्रिंट करायचे का असे विचारले जाणार नाही.',
     'Counters this chef cooks for': 'हा शेफ कोणत्या काउंटरसाठी बनवतो', "Tickets from all the chosen counters appear on this chef's kitchen screen.": 'निवडलेल्या सर्व काउंटरचे तिकीट या शेफच्या किचन स्क्रीनवर दिसतील.',
     'Kitchen': 'किचन', 'Live tickets from every waiter and captain': 'प्रत्येक वेटर आणि कॅप्टनचे लाइव्ह तिकीट',
     'New': 'नवीन', 'Cooking': 'बनत आहे', 'Ready': 'तयार', 'Served': 'दिले', 'Cancelled': 'रद्द',

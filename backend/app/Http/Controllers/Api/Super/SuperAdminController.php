@@ -109,6 +109,7 @@ class SuperAdminController extends Controller
             'parcel_take_money' => 'sometimes|boolean',      // parcel order sent to the kitchen: ask "Take money?" at once
             'payroll_enabled' => 'sometimes|boolean',        // staff salary & advances (pagar / uchal) page
             'recipe_stock_enabled' => 'sometimes|boolean',   // dish recipes: stock goes down by itself as dishes are sold
+            'cash_float_enabled' => 'sometimes|boolean',     // own change money put in the drawer, kept out of the books
             'upi_qr_enabled' => 'sometimes|boolean',         // UPI payment QR printed on unpaid bills
             'table_sharing_enabled' => 'sometimes|boolean',  // a table can be split in two (T1A / T1B), each with its own bill
             'multi_counter' => 'sometimes|boolean',          // several counters (each with its own tables, staff and books)
@@ -150,6 +151,7 @@ class SuperAdminController extends Controller
             'upi_qr_enabled' => 'sometimes|boolean',
             'payroll_enabled' => 'sometimes|boolean',
             'recipe_stock_enabled' => 'sometimes|boolean',
+            'cash_float_enabled' => 'sometimes|boolean',
             'business_type' => 'sometimes|in:restaurant,cafe',
             'kot_enabled' => 'sometimes|boolean',
             'kot_screen' => 'sometimes|boolean',

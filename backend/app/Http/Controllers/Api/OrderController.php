@@ -128,6 +128,7 @@ class OrderController extends Controller
             return $this->repeat($r, $seen, $withBill);
         }
 
+        $lastKot = KotService::enabled() ? (int) \App\Models\Kot::max('id') : 0; // dishes without a KOT added to a running order: its earlier slip is not this one's
         try {
             $order = DB::transaction(function () use ($branch, $table, $d, $r, $ref, $withBill) {
                 $order = $this->orders->place($branch, $table, $d, 'staff', $r->user());
@@ -152,7 +153,7 @@ class OrderController extends Controller
 
         if (KotService::enabled()) {
             // the ticket this order just sent to the kitchen (so the app can print its slip)
-            $order->setAttribute('kot', KotService::withMarathiNames(\App\Models\Kot::with('items', 'order:id,order_no,table_id,type,notes,waiter_id', 'order.table:id,number,section', 'sender:id,name,role')->where('order_id', $order->id)->where('type', 'new')->latest('id')->first()));
+            $order->setAttribute('kot', KotService::withMarathiNames(\App\Models\Kot::with('items', 'order:id,order_no,table_id,type,notes,waiter_id', 'order.table:id,number,section', 'sender:id,name,role')->where('order_id', $order->id)->where('type', 'new')->where('id', '>', $lastKot)->latest('id')->first()));
         }
 
         return response()->json($order, 201);
@@ -173,7 +174,9 @@ class OrderController extends Controller
         }
         $order->load('bill.items', 'items', 'table');
         if (KotService::enabled()) {
-            $order->setAttribute('kot', KotService::withMarathiNames(\App\Models\Kot::with('items', 'order:id,order_no,table_id,type,notes,waiter_id', 'order.table:id,number,section', 'sender:id,name,role')->where('order_id', $order->id)->where('type', 'new')->latest('id')->first()));
+            // only a slip of this very order, not an earlier one of the same table (this one may have had nothing for the kitchen)
+            $since = DB::table('order_client_refs')->where('company_id', Tenant::id())->where('ref', $r->input('client_ref'))->value('created_at');
+            $order->setAttribute('kot', KotService::withMarathiNames(\App\Models\Kot::with('items', 'order:id,order_no,table_id,type,notes,waiter_id', 'order.table:id,number,section', 'sender:id,name,role')->where('order_id', $order->id)->where('type', 'new')->when($since, fn ($q) => $q->where('created_at', '>=', \Carbon\Carbon::parse($since)->subSeconds(10)))->latest('id')->first()));
         }
         $order->setAttribute('duplicate', true);
 
@@ -213,7 +216,7 @@ class OrderController extends Controller
         ]);
         $added = $this->orders->addItems($order, $d['items'], $r->user());
         app(KotService::class)->fire($order, KotService::lines($added), [], $r->user());
-        $order->update(['status' => in_array($order->status, ['ready', 'served'], true) ? 'preparing' : $order->status]);
+        $order->update(['status' => in_array($order->status, ['ready', 'served'], true) && KotService::toCook(KotService::lines($added)) ? 'preparing' : $order->status]);
 
         return $order->load('items');
     }

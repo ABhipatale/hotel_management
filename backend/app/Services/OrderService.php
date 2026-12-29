@@ -33,7 +33,7 @@ class OrderService
                 if ($open) {
                     $added = $this->addItems($open, $data['items'], $waiter);
                     $updates = [];
-                    if (in_array($open->status, ['ready', 'served'], true)) {
+                    if (in_array($open->status, ['ready', 'served'], true) && KotService::toCook(KotService::lines($added))) {
                         $updates['status'] = 'preparing'; // new dishes are on their way
                     }
                     if (! empty($data['notes'])) {
@@ -288,7 +288,7 @@ class OrderService
 
             // Adding to a running order (the app's table / edit screen): the same as adding from New order used to do
             if ($base !== null && $kotAdd) {
-                if (in_array($order->status, ['ready', 'served'], true)) {
+                if (in_array($order->status, ['ready', 'served'], true) && KotService::toCook($kotAdd)) {
                     $order->update(['status' => 'preparing']); // new dishes are on their way
                 }
                 if (! $bill) {

@@ -191,6 +191,12 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
             Route::put('expenses/{id}', [OperationsController::class, 'updateExpense']);
             Route::delete('expenses/{id}', [OperationsController::class, 'destroyExpense']);
         });
+        // Change money in the drawer (own cash, outside the books; the platform admin switches it on per company)
+        Route::middleware('perm:expenses.manage')->group(function () {
+            Route::get('cash-float', [\App\Http\Controllers\Api\CashFloatController::class, 'index']);
+            Route::post('cash-float', [\App\Http\Controllers\Api\CashFloatController::class, 'store']);
+            Route::delete('cash-float/{id}', [\App\Http\Controllers\Api\CashFloatController::class, 'destroy']);
+        });
         Route::middleware(['perm:inventory.manage', 'feature:inventory'])->group(function () {
             Route::get('inventory', [OperationsController::class, 'inventory']);
             Route::post('inventory', [OperationsController::class, 'storeInventory']);

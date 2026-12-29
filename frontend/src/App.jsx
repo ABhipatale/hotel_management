@@ -27,6 +27,7 @@ const Billing = lazy(() => import('./pages/app/Billing'))
 const MenuManager = lazy(() => import('./pages/app/MenuManager'))
 const Staff = lazy(() => import('./pages/app/Staff'))
 const Expenses = lazy(() => import('./pages/app/Expenses'))
+const CashFloat = lazy(() => import('./pages/app/CashFloat'))
 const Payroll = lazy(() => import('./pages/app/Payroll'))
 const Inventory = lazy(() => import('./pages/app/Inventory'))
 const Reports = lazy(() => import('./pages/app/Reports'))
@@ -70,6 +71,12 @@ function OwnerMulti({ children }) {
 function PayrollOnly({ children }) {
   const a = useAuth()
   return a.company?.payroll_enabled ? children : <Navigate to={homeFor(a)} replace />
+}
+
+/** Change money in the drawer: only for companies the platform admin enabled it for. */
+function CashFloatOnly({ children }) {
+  const a = useAuth()
+  return a.company?.cash_float_enabled ? children : <Navigate to={homeFor(a)} replace />
 }
 
 /** Kitchen screen: only for companies the platform admin enabled KOT for. */
@@ -135,6 +142,7 @@ export default function App() {
               <Route path="menu" element={<P perm="menu.manage"><MenuManager /></P>} />
               <Route path="inventory" element={<P perm="inventory.manage"><NeedCounter><Inventory /></NeedCounter></P>} />
               <Route path="expenses" element={<P perm="expenses.manage"><NeedCounter><Expenses /></NeedCounter></P>} />
+              <Route path="change-money" element={<P perm="expenses.manage"><CashFloatOnly><NeedCounter><CashFloat /></NeedCounter></CashFloatOnly></P>} />
               <Route path="reports" element={<P perm="reports.view"><Reports /></P>} />
               <Route path="salary" element={<P perm="users.manage"><PayrollOnly><Payroll /></PayrollOnly></P>} />
               <Route path="staff" element={<P perm="users.manage"><Staff /></P>} />

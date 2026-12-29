@@ -82,12 +82,42 @@ class KotService
         if (! self::enabled() || $order->status === 'pending') {
             return;
         }
+        $adds = self::toCook($adds);
+        $cancels = self::toStop($cancels);
         if ($adds) {
             $this->make($order, 'new', $adds, $by, $note);
         }
         if ($cancels) {
             $this->make($order, 'cancel', $cancels, $by, null);
         }
+    }
+
+    /**
+     * The lines the kitchen has to make: without the dishes the owner marked "no KOT needed" (water bottle, cold drink ...).
+     * With KOT switched off every line is returned, so those hotels keep the exact old flow.
+     */
+    public static function toCook(array $lines): array
+    {
+        $skip = self::enabled() ? self::skipped($lines) : [];
+
+        return $skip ? array_values(array_filter($lines, fn ($l) => ! in_array($l['order_item_id'] ?? null, $skip, true))) : $lines;
+    }
+
+    /** Lines taken off an order: a "no KOT" dish needs no stop slip, unless it did go to the kitchen (it was marked only later). */
+    private static function toStop(array $lines): array
+    {
+        $skip = self::skipped($lines);
+        $skip = $skip ? array_diff($skip, KotItem::whereIn('order_item_id', $skip)->pluck('order_item_id')->map(fn ($id) => (int) $id)->all()) : [];
+
+        return $skip ? array_values(array_filter($lines, fn ($l) => ! in_array($l['order_item_id'] ?? null, $skip, true))) : $lines;
+    }
+
+    /** @return array<int, int> the order line ids whose dish is marked "no KOT needed" */
+    private static function skipped(array $lines): array
+    {
+        $ids = array_filter(array_column($lines, 'order_item_id'));
+
+        return $ids ? OrderItem::whereIn('id', $ids)->whereIn('food_item_id', FoodItem::where('skip_kot', true)->select('id'))->pluck('id')->map(fn ($id) => (int) $id)->all() : [];
     }
 
     /** @param iterable<OrderItem> $items */

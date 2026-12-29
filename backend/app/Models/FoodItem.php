@@ -12,7 +12,7 @@ class FoodItem extends Model
     use BelongsToCompany;
 
     protected $guarded = ['id', 'company_id'];
-    protected $casts = ['is_veg' => 'boolean', 'is_available' => 'boolean', 'hide_library_image' => 'boolean', 'code' => 'integer', 'sort_order' => 'integer'];
+    protected $casts = ['is_veg' => 'boolean', 'is_available' => 'boolean', 'skip_kot' => 'boolean', 'hide_library_image' => 'boolean', 'code' => 'integer', 'sort_order' => 'integer'];
     protected $appends = ['image_url', 'image_source'];
 
     protected static function booted(): void

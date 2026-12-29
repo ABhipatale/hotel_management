@@ -163,6 +163,7 @@ class MenuController extends Controller
             'discount_percent' => 'numeric|min:0|max:100',
             'is_veg' => 'boolean',
             'is_available' => 'boolean',
+            'skip_kot' => 'boolean', // no kitchen slip for this dish (water bottle, cold drink ...)
             'stock' => 'nullable|integer|min:0',
             'offer_text' => 'nullable|string|max:120',
             'image' => 'nullable|image|max:3072',

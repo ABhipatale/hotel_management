@@ -16,9 +16,9 @@ import { useAuth } from '../../context/AuthContext'
 import { useConfirm } from '../../context/ConfirmContext'
 import { useI18n } from '../../i18n'
 import { catName, dishNames } from '../../lib/dishName'
-import { Badge, Button, Card, Chips, Empty, Input, Modal, PageHeader, Select, Spinner, Textarea } from '../../components/ui'
+import { Badge, Button, Card, Chips, Empty, Input, Modal, PageHeader, Select, Spinner, Switch, Textarea } from '../../components/ui'
 
-const BLANK = { code: '', category_id: '', name: '', name_mr: '', description: '', price: '', gst_percent: 5, discount_percent: 0, is_veg: true, is_available: true, stock: '', offer_text: '', base_variant_name: '', base_variant_name_mr: '', variants: [] }
+const BLANK = { code: '', category_id: '', name: '', name_mr: '', description: '', price: '', gst_percent: 5, discount_percent: 0, is_veg: true, is_available: true, skip_kot: false, stock: '', offer_text: '', base_variant_name: '', base_variant_name_mr: '', variants: [] }
 
 const SAMPLE_CSV = [
   'product_number,name,marathi_name,category,category_marathi,price,gst_percent,discount_percent,veg,available,stock,description,offer_text',
@@ -140,6 +140,7 @@ export default function MenuManager() {
   const { t, lang } = useI18n()
   const { company } = useAuth()
   const gstOn = company?.gst_enabled !== false
+  const kotOn = !!company?.kot_enabled
   const libraryOn = company?.use_library_images !== false
   const ask = useConfirm()
   const { data: cats, reload: reloadCats } = useApi('/menu/categories')
@@ -257,7 +258,7 @@ export default function MenuManager() {
                 <div className="flex items-center gap-1.5">{i.code != null && <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-md bg-brand px-1 text-[10px] font-extrabold leading-none text-white">{i.code}</span>}<i className={`h-2.5 w-2.5 shrink-0 rounded-sm border ${i.is_veg ? 'border-emerald-600 bg-emerald-500' : 'border-rose-600 bg-rose-500'}`} /><span className="truncate font-medium">{dishNames(i, lang).main}</span></div>
                 {dishNames(i, lang).sub && <div className="-mt-0.5 truncate text-xs text-muted">{dishNames(i, lang).sub}</div>}
                 <div className="text-xs text-muted">{catName(i.category, lang)}{gstOn ? ` · ${t('GST {n}%', { n: i.gst_percent })}` : ''}</div>
-                <div className="mt-1 flex flex-wrap items-center gap-1.5"><b className="text-brand">{money(i.price)}</b>{Number(i.discount_percent) > 0 && <Badge tone="green">{t('{n}% off', { n: i.discount_percent })}</Badge>}{i.variants.length > 0 && <Badge tone="violet">{t('{n} variants', { n: i.variants.length })}</Badge>}{i.stock !== null && <Badge tone={i.stock < 5 ? 'red' : 'slate'}>{t('stock {n}', { n: i.stock })}</Badge>}</div>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5"><b className="text-brand">{money(i.price)}</b>{Number(i.discount_percent) > 0 && <Badge tone="green">{t('{n}% off', { n: i.discount_percent })}</Badge>}{kotOn && i.skip_kot && <Badge tone="amber">{t('No KOT')}</Badge>}{i.variants.length > 0 && <Badge tone="violet">{t('{n} variants', { n: i.variants.length })}</Badge>}{i.stock !== null && <Badge tone={i.stock < 5 ? 'red' : 'slate'}>{t('stock {n}', { n: i.stock })}</Badge>}</div>
                 <div className="mt-2 flex gap-1.5">
                   <Button size="sm" variant="secondary" onClick={() => toggle(i)}>{i.is_available ? t('Hide') : t('Show')}</Button>
                   <Button size="sm" variant="ghost" onClick={() => open(i)}><Pencil className="h-3.5 w-3.5" /></Button>
@@ -287,6 +288,7 @@ export default function MenuManager() {
               <label className="flex items-center gap-2"><input type="checkbox" checked={edit.is_veg} onChange={(e) => setEdit({ ...edit, is_veg: e.target.checked })} /> {t('Vegetarian')}</label>
               <label className="flex items-center gap-2"><input type="checkbox" checked={edit.is_available} onChange={(e) => setEdit({ ...edit, is_available: e.target.checked })} /> {t('Available')}</label>
             </div>
+            {kotOn && <div className="sm:col-span-2"><Switch label={t('KOT not needed')} checked={!!edit.skip_kot} onChange={(v) => setEdit({ ...edit, skip_kot: v })} hint={t('For water bottle, cold drink and similar: no kitchen slip and no print question for this dish.')} /></div>}
             <div className="sm:col-span-2">
               <div className="mb-1 flex items-center justify-between text-xs font-medium text-muted"><span>{t('Variants (e.g. Half / Full)')}</span><button type="button" className="text-brand" onClick={() => setEdit({ ...edit, variants: [...edit.variants, { name: '', name_mr: '', price: '' }] })}>{t('+ Add')}</button></div>
               {edit.variants.length > 0 && (
