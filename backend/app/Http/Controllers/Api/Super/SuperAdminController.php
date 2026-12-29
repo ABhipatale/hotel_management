@@ -14,6 +14,7 @@ use App\Models\SupportTicket;
 use App\Models\User;
 use App\Services\CompanyProvisioner;
 use App\Services\SubscriptionService;
+use App\Support\BizTime;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -41,6 +42,7 @@ class SuperAdminController extends Controller
                 ->selectRaw('COALESCE(SUM(CASE WHEN amount > refunded_amount THEN amount - refunded_amount ELSE 0 END), 0) as net')
                 ->value('net'), 2),
             'mrr' => round($mrr, 2),
+            'expired' => Company::whereHas('currentSubscription', fn ($s) => $this->expiredPlan($s))->count(),
             'expiring_soon' => Subscription::whereIn('status', ['active', 'trial'])->whereBetween('ends_at', [now(), now()->addDays(7)])->count(),
             'users_total' => User::whereNotNull('company_id')->count(),
             'orders_total' => Order::count(),
@@ -64,8 +66,25 @@ class SuperAdminController extends Controller
         if ($st = $r->query('status')) {
             $q->where('status', $st);
         }
+        match ($r->query('plan')) {
+            'expired' => $q->whereHas('currentSubscription', fn ($s) => $this->expiredPlan($s)),
+            'expiring' => $q->whereHas('currentSubscription', fn ($s) => $s->whereIn('subscriptions.status', ['active', 'trial'])->whereBetween('subscriptions.ends_at', [now(), now()->addDays(7)])),
+            'none' => $q->whereDoesntHave('subscriptions'),
+            default => null,
+        };
 
         return $q->latest()->paginate(20);
+    }
+
+    private function expiredPlan($q)
+    {
+        return $q->where(fn ($w) => $w->where('subscriptions.ends_at', '<', now())->orWhereIn('subscriptions.status', ['expired', 'cancelled']));
+    }
+
+    /** The last day of a plan: today or later (to stop a company at once, deactivate it). */
+    private function endsOnRule(bool $required = false): array
+    {
+        return [$required ? 'required' : 'nullable', 'date_format:Y-m-d', 'after_or_equal:'.BizTime::today(), 'before:2100-01-01'];
     }
 
     public function showCompany(int $id)
@@ -100,6 +119,7 @@ class SuperAdminController extends Controller
             'qr_enabled' => 'sometimes|boolean',
             'default_language' => 'sometimes|in:en,hi,mr',
             'billing_cycle' => 'nullable|in:monthly,yearly', // empty = customer purchases the plan on first login
+            'plan_ends_on' => $this->endsOnRule(), // last day of the plan; empty = one month / one year
             'kot_enabled' => 'sometimes|boolean',            // kitchen order tickets (KOT) on/off
             'kot_screen' => 'sometimes|boolean',             // kitchen screen on/off (off = printed slips only)
             'kot_print' => 'sometimes|boolean',              // + printed kitchen slip
@@ -118,7 +138,7 @@ class SuperAdminController extends Controller
             'counters.*' => 'nullable|string|max:60',
             'offline_payment' => 'nullable|array',
             'offline_payment.amount' => 'required_with:offline_payment|numeric|min:0|max:100000000',
-            'offline_payment.method' => 'required_with:offline_payment|in:cash,upi,bank,cheque,other',
+            'offline_payment.method' => 'required_with:offline_payment|in:cash,upi,bank,cheque,razorpay,other',
             'offline_payment.note' => 'nullable|string|max:255',
         ]);
         $plan = SubscriptionPlan::current();
@@ -266,16 +286,43 @@ class SuperAdminController extends Controller
 
     public function assignSubscription(Request $request, int $id, SubscriptionService $subs)
     {
-        $data = $request->validate(['billing_cycle' => 'required|in:monthly,yearly', 'offline_payment' => 'nullable|array',
+        $data = $request->validate(['billing_cycle' => 'required|in:monthly,yearly', 'ends_on' => $this->endsOnRule(), 'offline_payment' => 'nullable|array',
             'offline_payment.amount' => 'required_with:offline_payment|numeric|min:0|max:100000000',
-            'offline_payment.method' => 'required_with:offline_payment|in:cash,upi,bank,cheque,other',
+            'offline_payment.method' => 'required_with:offline_payment|in:cash,upi,bank,cheque,razorpay,other',
             'offline_payment.note' => 'nullable|string|max:255',]);
         $company = Company::findOrFail($id);
         $plan = SubscriptionPlan::current();
-        $sub = $subs->activate($company, $plan, $data['billing_cycle'], 'manual', null, null, $data['offline_payment'] ?? null);
-        AuditLog::record('super.subscription.assign', 'company', $id, ['billing_cycle' => $data['billing_cycle'], 'offline' => isset($data['offline_payment'])]);
+        $sub = $subs->activate($company, $plan, $data['billing_cycle'], 'manual', null, null, $data['offline_payment'] ?? null, null, $data['ends_on'] ?? null);
+        AuditLog::record('super.subscription.assign', 'company', $id, ['billing_cycle' => $data['billing_cycle'], 'ends_on' => $data['ends_on'] ?? null, 'offline' => isset($data['offline_payment'])]);
 
         return $sub->load('plan');
+    }
+
+    /** Change only the expiry date of the running plan. */
+    public function setExpiry(Request $request, int $id, SubscriptionService $subs)
+    {
+        $data = $request->validate(['ends_on' => $this->endsOnRule(true)]);
+        $company = Company::findOrFail($id);
+        $from = $subs->current($company)?->ends_at;
+        $sub = $subs->setExpiry($company, $data['ends_on']);
+        AuditLog::record('super.subscription.expiry', 'company', $id, ['from' => $from?->toIso8601String(), 'to' => $data['ends_on']]);
+
+        return $sub;
+    }
+
+    /** Add a payment received outside the app; the plan dates stay as they are. */
+    public function storePayment(Request $request, int $id, SubscriptionService $subs)
+    {
+        $data = $request->validate([
+            'amount' => 'required|numeric|min:1|max:10000000',
+            'method' => 'required|in:cash,upi,bank,cheque,razorpay,other',
+            'note' => 'nullable|string|max:255',
+            'paid_on' => ['nullable', 'date_format:Y-m-d', 'after:2000-01-01', 'before_or_equal:'.BizTime::today()],
+        ]);
+        $payment = $subs->recordPayment(Company::findOrFail($id), $data);
+        AuditLog::record('super.payment.create', 'subscription_payment', $payment->id, ['company_id' => $id, 'amount' => $data['amount'], 'method' => $data['method']]);
+
+        return response()->json($payment, 201);
     }
 
     // --- Pricing (single subscription: monthly or yearly) ---
@@ -311,7 +358,22 @@ class SuperAdminController extends Controller
     // --- Payments / reports ---
     public function payments(Request $r)
     {
-        return SubscriptionPayment::with('company:id,name,uid')->latest()->paginate(30);
+        $r->validate(['month' => 'nullable|date_format:Y-m']);
+        $q = SubscriptionPayment::with('company:id,name,uid');
+        $paid = SubscriptionPayment::whereIn('status', ['paid', 'refunded']);
+        if ($month = $r->query('month')) {
+            $first = \Carbon\Carbon::createFromFormat('!Y-m', $month, BizTime::tz());
+            $range = [BizTime::dayStart($first), BizTime::dayEnd($first->copy()->endOfMonth())];
+            // an unfinished payment has no paid date: it belongs to the month it was started in
+            $q->where(fn ($w) => $w->whereBetween('paid_at', $range)->orWhere(fn ($n) => $n->whereNull('paid_at')->whereBetween('created_at', $range)));
+            $paid->whereBetween('paid_at', $range);
+        }
+        $net = fn ($rows) => round((float) $rows->selectRaw('COALESCE(SUM(CASE WHEN amount > refunded_amount THEN amount - refunded_amount ELSE 0 END), 0) as net')->value('net'), 2);
+        $total = $net(clone $paid);
+        $razorpay = $net((clone $paid)->where(fn ($w) => $w->where('gateway', 'razorpay')->orWhere('method', 'razorpay')));
+
+        return $q->orderByRaw('COALESCE(paid_at, created_at) DESC')->orderByDesc('id')->paginate(30)->toArray()
+            + ['summary' => ['total' => $total, 'razorpay' => $razorpay, 'other' => round($total - $razorpay, 2)]];
     }
 
     public function checkPayment(int $id, \App\Services\PaymentGateway $gw, SubscriptionService $subs)

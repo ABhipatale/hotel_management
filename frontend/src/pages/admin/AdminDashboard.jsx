@@ -23,7 +23,8 @@ export default function AdminDashboard() {
         <Stat label="Paid subscribers" value={num(d.subscribers)} icon={Repeat} tone="green" />
         <Stat label="Total revenue" value={money(d.revenue_total)} icon={IndianRupee} tone="amber" />
         <Stat label="MRR" value={money(d.mrr)} icon={TrendingUp} />
-        <Stat label="Expiring in 7 days" value={num(d.expiring_soon)} icon={CalendarClock} tone="rose" />
+        <Stat label="Expired plans" value={num(d.expired)} icon={CalendarClock} tone="rose" />
+        <Stat label="Expiring in 7 days" value={num(d.expiring_soon)} icon={CalendarClock} tone="amber" />
         <Stat label="Total users" value={num(d.users_total)} icon={Users} tone="sky" />
         <Stat label="Orders (platform)" value={num(d.orders_total)} icon={ShoppingBag} tone="amber" />
       </div>

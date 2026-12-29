@@ -49,6 +49,8 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::patch('companies/{id}/status', [SuperAdminController::class, 'setStatus']);
         Route::post('companies/{id}/branding', [SuperAdminController::class, 'branding']);
         Route::post('companies/{id}/subscription', [SuperAdminController::class, 'assignSubscription']);
+        Route::patch('companies/{id}/subscription', [SuperAdminController::class, 'setExpiry']);
+        Route::post('companies/{id}/payments', [SuperAdminController::class, 'storePayment']);
         Route::delete('companies/{id}', [SuperAdminController::class, 'destroyCompany']);
         Route::get('companies/{id}/counters', [SuperAdminController::class, 'counters']);
         Route::post('companies/{id}/counters', [SuperAdminController::class, 'storeCounter']);

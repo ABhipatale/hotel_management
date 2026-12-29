@@ -7,13 +7,14 @@ use App\Models\Company;
 use App\Models\Subscription;
 use App\Models\SubscriptionPayment;
 use App\Models\SubscriptionPlan;
+use App\Support\BizTime;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class SubscriptionService
 {
     /** Subscription granted by the platform admin when a company is created (no payment record). */
-    public function grant(Company $company, SubscriptionPlan $plan, string $cycle = 'monthly', ?array $offline = null): Subscription
+    public function grant(Company $company, SubscriptionPlan $plan, string $cycle = 'monthly', ?array $offline = null, ?string $endsOn = null): Subscription
     {
         $start = now();
 
@@ -23,7 +24,7 @@ class SubscriptionService
             'billing_cycle' => $cycle,
             'status' => 'active',
             'starts_at' => $start,
-            'ends_at' => $cycle === 'yearly' ? $start->copy()->addYear() : $start->copy()->addMonth(),
+            'ends_at' => $endsOn ? BizTime::dayEnd($endsOn) : ($cycle === 'yearly' ? $start->copy()->addYear() : $start->copy()->addMonth()),
         ]);
 
         if ($offline) {
@@ -51,6 +52,51 @@ class SubscriptionService
         ]);
     }
 
+    /**
+     * Super admin picks the last day of the running plan ('Y-m-d', Indian calendar; the plan works until the end of that day).
+     * Only the date changes: no payment is recorded. An expired plan with a new date works again.
+     */
+    public function setExpiry(Company $company, string $endsOn): Subscription
+    {
+        return DB::transaction(function () use ($company, $endsOn) {
+            Company::whereKey($company->id)->lockForUpdate()->firstOrFail();
+            $sub = $this->current($company);
+            abort_unless($sub, 422, 'This company has no plan yet. Activate a plan first.');
+            $end = BizTime::dayEnd($endsOn);
+            // a plan renewed early starts in the future: it can't start after it ends
+            $sub->update(['status' => 'active', 'ends_at' => $end, 'starts_at' => min($sub->starts_at, now())]);
+
+            return $sub->load('plan');
+        });
+    }
+
+    /** Money received for a plan without changing its dates (a late payment, or one taken on Razorpay outside the app). */
+    public function recordPayment(Company $company, array $data): SubscriptionPayment
+    {
+        return DB::transaction(function () use ($company, $data) {
+            Company::whereKey($company->id)->lockForUpdate()->firstOrFail();
+            $note = trim((string) ($data['note'] ?? ''));
+            // A Razorpay payment made in the app is recorded by itself; typing its ID again would count the money twice
+            abort_if($data['method'] === 'razorpay' && $note !== '' && SubscriptionPayment::where('gateway_payment_id', $note)
+                ->orWhere(fn ($q) => $q->where('method', 'razorpay')->where('note', $note))->exists(), 422, 'This Razorpay payment is already recorded.');
+            $sub = $this->current($company);
+
+            return SubscriptionPayment::create([
+                'company_id' => $company->id,
+                'subscription_id' => $sub?->id,
+                'invoice_no' => 'INV-'.BizTime::now()->format('Ymd').'-'.strtoupper(Str::random(6)),
+                'amount' => $data['amount'],
+                'billing_cycle' => $sub?->billing_cycle,
+                'mode' => 'offline',
+                'method' => $data['method'],
+                'note' => $note ?: null,
+                'gateway' => 'offline',
+                'status' => 'paid',
+                'paid_at' => ($data['paid_on'] ?? BizTime::today()) === BizTime::today() ? now() : BizTime::dayStart($data['paid_on']),
+            ]);
+        });
+    }
+
     /** Activate / renew / upgrade / downgrade: closes the old subscription and opens a new one. */
     public function activate(
         Company $company,
@@ -61,8 +107,9 @@ class SubscriptionService
         ?SubscriptionPayment $pending = null,
         ?array $offline = null,
         ?string $gatewayPaymentId = null,
+        ?string $endsOn = null, // last day chosen by the super admin ('Y-m-d'); empty = one month / one year
     ): Subscription {
-        return DB::transaction(function () use ($company, $plan, $cycle, $gateway, $gatewayRef, $pending, $offline, $gatewayPaymentId) {
+        return DB::transaction(function () use ($company, $plan, $cycle, $gateway, $gatewayRef, $pending, $offline, $gatewayPaymentId, $endsOn) {
             // Lock the company row so two simultaneous activations stack their periods instead of overwriting.
             $company = Company::withTrashed()->whereKey($company->id)->lockForUpdate()->firstOrFail();
 
@@ -82,6 +129,11 @@ class SubscriptionService
             // Renewal of the same plan extends from the later of now / current end.
             $start = ($current && $current->plan_id === $plan->id && $current->ends_at->isFuture()) ? $current->ends_at : now();
             $end = $cycle === 'yearly' ? $start->copy()->addYear() : $start->copy()->addMonth();
+
+            if ($endsOn) {
+                $end = BizTime::dayEnd($endsOn);
+                $start = min($start, now());
+            }
 
             if ($current) {
                 $current->update(['status' => 'expired', 'ends_at' => min($current->ends_at, now())]);

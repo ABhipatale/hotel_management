@@ -1,15 +1,27 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { useApi } from '../../lib/useApi'
-import { dt, money } from '../../lib/format'
-import { useT } from '../../i18n'
+import { dt, money, today } from '../../lib/format'
+import { useI18n, useT } from '../../i18n'
 import { useToast } from '../../context/ToastContext'
-import { Badge, Button, Card, Input, Modal, PageHeader, Select, Spinner, statusTone, Table, Textarea } from '../../components/ui'
+import { Badge, Button, Card, ErrorNote, Input, ListSkeleton, Modal, PageHeader, Select, Spinner, Stat, statusTone, Table, Textarea } from '../../components/ui'
+
+/** This month and the 23 before it, newest first: [['2026-12', 'December 2026'], ...] (Indian calendar). */
+const lastMonths = (lang) => {
+  const [y, m] = today().split('-').map(Number)
+  return Array.from({ length: 24 }, (_, i) => {
+    const d = new Date(Date.UTC(y, m - 1 - i, 1))
+    return [d.toISOString().slice(0, 7), d.toLocaleDateString(`${lang}-IN`, { timeZone: 'UTC', month: 'long', year: 'numeric' })]
+  })
+}
 
 export function AdminPayments() {
   const toast = useToast()
   const tr = useT()
-  const { data, loading, reload } = useApi('/admin/payments')
+  const { lang } = useI18n()
+  const [month, setMonth] = useState(() => today().slice(0, 7))
+  const [page, setPage] = useState(1)
+  const { data, loading, error, reload } = useApi('/admin/payments', { params: { month: month || undefined, page } })
   const [checkingId, setCheckingId] = useState(null)
 
   const check = async (p) => {
@@ -21,10 +33,21 @@ export function AdminPayments() {
     } catch (e) { toast.error(e) } finally { setCheckingId(null) }
   }
 
-  if (loading) return <Spinner />
   return (
     <>
       <PageHeader title="Payment history" sub="All subscription payments across companies" />
+      <div className="mb-4 max-w-xs">
+        <Select label="Month" value={month} onChange={(e) => { setMonth(e.target.value); setPage(1) }}>
+          <option value="">{tr('All months')}</option>
+          {lastMonths(lang).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </Select>
+      </div>
+      {error ? <ErrorNote>{error}</ErrorNote> : loading || !data ? <ListSkeleton /> : <>
+      <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <Stat label="Total received" value={money(data.summary.total)} tone="green" />
+        <Stat label="Razorpay" value={money(data.summary.razorpay)} />
+        <Stat label="Cash, UPI, bank & other" value={money(data.summary.other)} />
+      </div>
       <Table rows={data.data} columns={[
         { header: 'Invoice', key: 'invoice_no' },
         { header: 'Company', render: (p) => p.company?.name },
@@ -54,6 +77,14 @@ export function AdminPayments() {
         { header: 'Paid', render: (p) => dt(p.paid_at) },
         { header: '', className: 'text-right', render: (p) => p.gateway === 'razorpay' && p.gateway_ref ? <Button size="sm" variant="secondary" loading={checkingId === p.id} onClick={() => check(p)}>Check</Button> : null },
       ]} />
+      {data.last_page > 1 && (
+        <div className="mt-4 flex items-center justify-center gap-3 text-sm">
+          <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{tr('Previous')}</Button>
+          <span className="tabular text-muted">{data.current_page} / {data.last_page}</span>
+          <Button size="sm" variant="secondary" disabled={page >= data.last_page} onClick={() => setPage(page + 1)}>{tr('Next')}</Button>
+        </div>
+      )}
+      </>}
     </>
   )
 }

@@ -101,7 +101,7 @@ class CompanyProvisioner
             });
 
             if ($cycle) {
-                $this->subs->grant($company, $plan, $cycle, $offline);
+                $this->subs->grant($company, $plan, $cycle, $offline, $data['plan_ends_on'] ?? null);
             }
 
             return [$company->refresh(), $owner];

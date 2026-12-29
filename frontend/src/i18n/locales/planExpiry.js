@@ -1,0 +1,33 @@
+// Super admin: plan expiry date, expired plans, payments added by hand
+const rows = [
+  ['Plan expired', 'प्लान समाप्त', 'प्लॅन संपला'],
+  ['All plans', 'सभी प्लान', 'सर्व प्लॅन'],
+  ['Expired plans', 'समाप्त प्लान', 'संपलेले प्लॅन'],
+  ['No plan yet', 'अभी कोई प्लान नहीं', 'अजून प्लॅन नाही'],
+  ['Plan & expiry', 'प्लान और समाप्ति', 'प्लॅन आणि मुदत'],
+  ['Expiry date', 'समाप्ति तारीख', 'मुदत संपण्याची तारीख'],
+  ['Expiry date (optional)', 'समाप्ति तारीख (वैकल्पिक)', 'मुदत संपण्याची तारीख (ऐच्छिक)'],
+  ['Empty = 1 month or 1 year, as chosen above.', 'खाली = ऊपर चुने अनुसार 1 महीना या 1 वर्ष।', 'रिकामे = वर निवडल्याप्रमाणे 1 महिना किंवा 1 वर्ष.'],
+  ['The plan works until the end of this day. No payment is recorded.', 'प्लान इस दिन के अंत तक चलेगा। कोई भुगतान दर्ज नहीं होगा।', 'प्लॅन या दिवसाच्या शेवटपर्यंत चालेल. पेमेंटची नोंद होणार नाही.'],
+  ['Save date', 'तारीख सहेजें', 'तारीख जतन करा'],
+  ['Expiry date saved', 'समाप्ति तारीख सहेजी गई', 'मुदतीची तारीख जतन केली'],
+  ['Payments', 'भुगतान', 'पेमेंट'],
+  ['Add payment', 'भुगतान जोड़ें', 'पेमेंट जोडा'],
+  ['Payment added', 'भुगतान जोड़ा गया', 'पेमेंट जोडले'],
+  ['Payment date', 'भुगतान की तारीख', 'पेमेंटची तारीख'],
+  ['Razorpay payment ID / reference', 'Razorpay भुगतान ID / संदर्भ', 'Razorpay पेमेंट ID / संदर्भ'],
+  ['Adds the money only; the expiry date does not change. Razorpay payments made in the app are added by themselves.', 'केवल राशि जुड़ती है; समाप्ति तारीख नहीं बदलती। ऐप में किए गए Razorpay भुगतान अपने आप जुड़ते हैं।', 'फक्त रक्कम जोडली जाते; मुदतीची तारीख बदलत नाही. अ‍ॅपमधील Razorpay पेमेंट आपोआप जोडले जातात.'],
+  ['This Razorpay payment is already recorded.', 'यह Razorpay भुगतान पहले से दर्ज है।', 'हे Razorpay पेमेंट आधीच नोंदलेले आहे.'],
+  ['All months', 'सभी महीने', 'सर्व महिने'],
+  ['Month', 'महीना', 'महिना'],
+  ['Total received', 'कुल प्राप्त', 'एकूण मिळाले'],
+  ['Razorpay', 'Razorpay', 'Razorpay'],
+  ['Cash, UPI, bank & other', 'नकद, UPI, बैंक और अन्य', 'रोख, UPI, बँक व इतर'],
+  ['Bank transfer', 'बैंक ट्रांसफ़र', 'बँक ट्रान्सफर'],
+  ['Cheque', 'चेक', 'चेक'],
+  ['Reference / note', 'संदर्भ / नोट', 'संदर्भ / नोंद'],
+  ['Previous', 'पिछला', 'मागील'],
+  ['Next', 'अगला', 'पुढील'],
+]
+const pick = (i) => Object.fromEntries(rows.map((r) => [r[0], r[i]]))
+export default { hi: pick(1), mr: pick(2) }

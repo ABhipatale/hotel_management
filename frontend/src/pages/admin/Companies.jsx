@@ -3,11 +3,13 @@ import { Check, LayoutGrid, Plus, Search, Store } from 'lucide-react'
 import { api, toFormData } from '../../lib/api'
 import ImagePicker from '../../components/ImagePicker'
 import { useApi } from '../../lib/useApi'
-import { dateOnly, money } from '../../lib/format'
+import { dateOnly, money, today } from '../../lib/format'
 import { useT } from '../../i18n'
 import { counterColor } from '../../lib/counter'
 import { useToast } from '../../context/ToastContext'
 import { useConfirm } from '../../context/ConfirmContext'
+import PlanBadge from '../../components/PlanBadge'
+import PlanPanel, { MethodOptions } from './PlanPanel'
 import { Badge, Button, Input, Modal, PageHeader, Select, ListSkeleton, statusTone, Switch, Table } from '../../components/ui'
 
 export default function Companies() {
@@ -16,7 +18,8 @@ export default function Companies() {
   const ask = useConfirm()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('')
-  const { data, loading, reload } = useApi('/admin/companies', { params: { search, status } })
+  const [plan, setPlan] = useState('')
+  const { data, loading, reload } = useApi('/admin/companies', { params: { search, status, plan } })
   const [adding, setAdding] = useState(false)
   const [detail, setDetail] = useState(null)
 
@@ -36,6 +39,12 @@ export default function Companies() {
           <option value="">{tr('All statuses')}</option>
           {['active', 'inactive', 'suspended'].map((s) => <option key={s} value={s}>{tr(s)}</option>)}
         </select>
+        <select aria-label={tr('Plan & expiry')} value={plan} onChange={(e) => setPlan(e.target.value)} className="min-h-12 rounded-2xl border border-line bg-white px-4 text-[16px] outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10 sm:min-h-11 sm:text-sm">
+          <option value="">{tr('All plans')}</option>
+          <option value="expired">{tr('Expired plans')}</option>
+          <option value="expiring">{tr('Expiring in 7 days')}</option>
+          <option value="none">{tr('No plan yet')}</option>
+        </select>
       </div>
 
       {loading ? <ListSkeleton /> : (
@@ -50,13 +59,13 @@ export default function Companies() {
             ) },
             { header: 'Subscription', render: (c) => (
               <div className="space-y-1">
-                {c.current_subscription ? <span className="capitalize">{tr(c.current_subscription.billing_cycle)}</span> : <Badge tone="amber">Awaiting purchase</Badge>}
+                {c.current_subscription ? <span className="capitalize">{tr(c.current_subscription.billing_cycle)}</span> : <PlanBadge />}
                 {(c.price_monthly != null || c.price_yearly != null) && <div><Badge tone="violet" dot={false}>Custom price</Badge></div>}
                 {c.kot_enabled && <div><Badge tone="amber" dot={false}>{c.kot_screen === false ? 'KOT print only' : `KOT${c.kot_print ? ' + print' : ''}`}</Badge></div>}
               </div>
             ) },
             { header: 'Status', render: (c) => <Badge tone={c.deleted_at ? 'red' : statusTone(c.status)}>{c.deleted_at ? 'deleted' : c.status}</Badge> },
-            { header: 'Expires', render: (c) => dateOnly(c.current_subscription?.ends_at) },
+            { header: 'Expires', render: (c) => (c.current_subscription ? <div className="space-y-1"><div>{dateOnly(c.current_subscription.ends_at)}</div><PlanBadge sub={c.current_subscription} /></div> : '—') },
             { header: '', className: 'text-right', render: (c) => <Button size="sm" variant="secondary" onClick={() => setDetail(c)}>Manage</Button> },
           ]}
         />
@@ -79,6 +88,7 @@ export default function Companies() {
               <div className="space-y-4">
                 {detail.multi_counter && <CountersEditor key={detail.id} company={detail} />}
                 <BrandingEditor company={detail} onDone={(c) => { setDetail(c); reload() }} />
+                <PlanPanel key={`plan-${detail.id}`} companyId={detail.id} onChange={reload} />
                 <CompanyPrice key={detail.id} company={detail} onDone={(c) => { setDetail(c); reload() }} />
                 <RenewSubscription company={detail} onDone={() => { toast.success('Subscription updated'); reload(); setDetail(null) }} />
               </div>
@@ -329,7 +339,7 @@ function OfflinePayment({ value, onChange }) {
         <>
           <Input label="Amount (₹)" type="number" min="0" step="0.01" inputMode="decimal" required value={value.amount} onChange={(e) => onChange({ ...value, amount: e.target.value })} />
           <Select label="Method" value={value.method} onChange={(e) => onChange({ ...value, method: e.target.value })}>
-            {['cash', 'upi', 'bank', 'cheque', 'other'].map((m) => <option key={m} value={m}>{tr(m === 'upi' ? 'UPI' : m === 'bank' ? 'Bank transfer' : m[0].toUpperCase() + m.slice(1))}</option>)}
+            <MethodOptions />
           </Select>
           <Input label="Reference / note" value={value.note} onChange={(e) => onChange({ ...value, note: e.target.value })} />
         </>
@@ -337,6 +347,11 @@ function OfflinePayment({ value, onChange }) {
     </div>
   )
 }
+
+/** Last day of the plan being granted; left empty the plan runs for the chosen month / year. */
+const PlanEndDate = ({ value, onChange }) => (
+  <Input label="Expiry date (optional)" type="date" min={today()} value={value} onChange={(e) => onChange(e.target.value)} hint="Empty = 1 month or 1 year, as chosen above." />
+)
 
 function RenewSubscription({ company, onDone }) {
   const toast = useToast()
@@ -346,10 +361,11 @@ function RenewSubscription({ company, onDone }) {
   const [cycle, setCycle] = useState(has ? 'monthly' : '')
   const [busy, setBusy] = useState(false)
   const [offline, setOffline] = useState(null)
+  const [endsOn, setEndsOn] = useState('')
   const go = async () => {
     if (!cycle) return
     setBusy(true)
-    try { await api.post(`/admin/companies/${company.id}/subscription`, { billing_cycle: cycle, offline_payment: offline || undefined }); setOffline(null); onDone() } catch (e) { toast.error(e) } finally { setBusy(false) }
+    try { await api.post(`/admin/companies/${company.id}/subscription`, { billing_cycle: cycle, ends_on: endsOn || undefined, offline_payment: offline || undefined }); setOffline(null); onDone() } catch (e) { toast.error(e) } finally { setBusy(false) }
   }
   return (
     <div className="space-y-3 rounded-2xl bg-canvas p-4 ring-1 ring-line">
@@ -362,6 +378,7 @@ function RenewSubscription({ company, onDone }) {
         {cycle ? tr(has ? "Extends from the current end date and records the payment at today's price." : 'The company is active immediately for the chosen period. Renew it later from Manage.')
           : tr(has ? 'This company already has a plan. Choose Monthly or Yearly to renew it.' : 'No plan is set. The owner sees the plan page after signing in and buys the plan.')}
       </p>
+      {cycle && <PlanEndDate value={endsOn} onChange={setEndsOn} />}
       {cycle && <OfflinePayment value={offline} onChange={setOffline} />}
       <Button className="w-full" disabled={!cycle} loading={busy} onClick={go}>{tr(has ? 'Renew' : 'Activate plan')}</Button>
     </div>
@@ -371,13 +388,13 @@ function RenewSubscription({ company, onDone }) {
 function AddCompany({ open, onClose, onDone }) {
   const toast = useToast()
   const tr = useT()
-  const [f, setF] = useState({ company_name: '', owner_name: '', phone: '', email: '', password: '', city: '', gst_enabled: true, qr_enabled: true, parcel_enabled: false, parcel_take_money: false, table_sharing_enabled: false, upi_qr_enabled: false, payroll_enabled: false, recipe_stock_enabled: false, cash_float_enabled: false, kot_enabled: false, kot_screen: true, kot_print: false, kot_print_mode: '', default_language: 'en', gst_number: '', billing_cycle: '', multi_counter: false })
+  const [f, setF] = useState({ company_name: '', owner_name: '', phone: '', email: '', password: '', city: '', gst_enabled: true, qr_enabled: true, parcel_enabled: false, parcel_take_money: false, table_sharing_enabled: false, upi_qr_enabled: false, payroll_enabled: false, recipe_stock_enabled: false, cash_float_enabled: false, kot_enabled: false, kot_screen: true, kot_print: false, kot_print_mode: '', default_language: 'en', gst_number: '', billing_cycle: '', plan_ends_on: '', multi_counter: false })
   const [offline, setOffline] = useState(null)
   const [names, setNames] = useState(['Counter 1', 'Counter 2'])
   const [busy, setBusy] = useState(false)
   const submit = async (e) => {
     e.preventDefault(); setBusy(true)
-    try { await api.post('/admin/companies', { ...f, kot_print_mode: f.kot_print_mode || undefined, counters: f.multi_counter ? names.filter((n) => n.trim()) : undefined, offline_payment: f.billing_cycle ? offline || undefined : undefined }); toast.success('Company created'); onDone() } catch (x) { toast.error(x) } finally { setBusy(false) }
+    try { await api.post('/admin/companies', { ...f, plan_ends_on: (f.billing_cycle && f.plan_ends_on) || undefined, kot_print_mode: f.kot_print_mode || undefined, counters: f.multi_counter ? names.filter((n) => n.trim()) : undefined, offline_payment: f.billing_cycle ? offline || undefined : undefined }); toast.success('Company created'); onDone() } catch (x) { toast.error(x) } finally { setBusy(false) }
   }
   const s = (k) => (e) => setF({ ...f, [k]: e.target.value })
   return (
@@ -408,6 +425,7 @@ function AddCompany({ open, onClose, onDone }) {
           <option value="yearly">{tr('I grant 1 year now')}</option>
         </Select>
         <p className="text-xs text-muted">{f.billing_cycle ? tr('The company is active immediately for the chosen period. Renew it later from Manage.') : tr('The owner’s first screen after signing in is the plan page (monthly or yearly). The app opens after they pay.')}</p>
+        {f.billing_cycle && <PlanEndDate value={f.plan_ends_on} onChange={(v) => setF({ ...f, plan_ends_on: v })} />}
         {f.billing_cycle && <OfflinePayment value={offline} onChange={setOffline} />}
         <Button type="submit" loading={busy} className="w-full">Create</Button>
       </form>
